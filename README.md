@@ -6,9 +6,9 @@ Pause when quota is low. Continue when it returns. A native Codex companion for 
 
 **源码版本 V0.4.5 / Source version V0.4.5** · [下载 / Downloads](https://github.com/Dddysun/TokenMax-Zhazhiji/releases) · [使用指南 / User guide](docs/USER_GUIDE.md) · [更新说明 / Release notes](docs/releases/0.4.5.md)
 
-**主分支源码更新** · 支持仅有周额度的 Codex 账号和新版会话历史，新增 Claude 用量只读显示。连接显示“仅监测”时，无法暂停或续接任务。macOS 共享模式仍在试验中。现有安装包不含此次更新。[构建说明](docs/BUILDING.md) · [更新记录](CHANGELOG.md)
+**兼容性预览版** · 支持仅有周额度的 Codex 账号和新版会话历史，新增 Claude 用量只读显示。连接显示“仅监测”时，无法暂停或续接任务。macOS 共享模式仍在试验中。下载时请选择包含此更新的预览标签，旧版 preview 19 不含这些功能。[构建说明](docs/BUILDING.md) · [更新记录](CHANGELOG.md)
 
-**On main** · Weekly-only Codex accounts, paginated history and read-only Claude usage are supported. Monitor-only mode cannot pause or resume tasks. Shared mode on macOS is experimental. These changes are available from [source](docs/BUILDING.md) and have not shipped in the published downloads.
+**Compatibility preview** · Weekly-only Codex accounts, paginated history and read-only Claude usage are supported. Monitor-only mode cannot pause or resume tasks. Shared mode on macOS is experimental. Choose the compatibility preview in Releases or [build from source](docs/BUILDING.md). Preview 19 predates these changes.
 
 ## 中文
 

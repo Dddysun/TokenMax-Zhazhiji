@@ -1,6 +1,6 @@
 # Changelog / 版本记录
 
-## Unreleased / 未发布 · 0.4.5 兼容性更新
+## 0.4.5 — Client compatibility preview / 客户端兼容性预览
 
 - Codex 仅返回周额度时只显示周窗口。客户端控制连接不可用时仍可查看额度和会话进度。 / Weekly-only Codex accounts show one window. Quota and history remain available when desktop control is unavailable.
 - 支持新版分页历史，按账号筛选会话。“最近活跃”仅用于显示。 / Filter paginated history by account. Recent activity alone never authorizes a task action.
@@ -15,7 +15,7 @@
 - Keep real service timestamps, audit both samples and preserve failure gating and saved intervals. / 保留服务采样时间、额度审计、失败保护及用户保存的间隔。
 - Cover the freshness boundary and successful/failed closing reads after simulated 70-second collection. / 覆盖有效期边界及模拟 70 秒采集后的复核成功与失败。
 
-See [0.4.5 release notes](docs/releases/0.4.5.md). / 详见 [0.4.5 发行说明](docs/releases/0.4.5.md)。
+[Preview 19 · 发行说明](https://github.com/Dddysun/TokenMax-Zhazhiji/releases/tag/v0.4.5-preview.19)
 
 ## 0.4.4 — Long snapshot reception / 超长状态接收
 

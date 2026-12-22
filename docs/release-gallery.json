@@ -784,59 +784,7 @@
     "0.4.5": {
       "images": [
         {
-          "id": "plus-window",
-          "platform": "macos",
-          "kind": "rules",
-          "view": "rules",
-          "file": "rules-plus-window.png",
-          "receipt": "rules-plus-window.json",
-          "dimensions": [
-            [
-              1380,
-              900
-            ],
-            [
-              2760,
-              1800
-            ]
-          ],
-          "accent": "blue",
-          "theme": "light",
-          "language": "zh",
-          "highlight": true,
-          "caption": {
-            "zh": "Plus：五小时与周额度可选（模拟数据）",
-            "en": "Plus: five-hour and weekly choices (demo data)"
-          }
-        },
-        {
-          "id": "pro-window",
-          "platform": "macos",
-          "kind": "rules",
-          "view": "rules",
-          "file": "rules-pro-window.png",
-          "receipt": "rules-pro-window.json",
-          "dimensions": [
-            [
-              1380,
-              900
-            ],
-            [
-              2760,
-              1800
-            ]
-          ],
-          "accent": "purple",
-          "theme": "dark",
-          "language": "en",
-          "highlight": true,
-          "caption": {
-            "zh": "Pro：周额度默认选中，五小时置灰（模拟数据）",
-            "en": "Pro: weekly selected, five-hour disabled (demo data)"
-          }
-        },
-        {
-          "id": "checking-active",
+          "id": "monitor-only",
           "platform": "macos",
           "kind": "home",
           "view": "home",
@@ -857,8 +805,104 @@
           "language": "zh",
           "highlight": true,
           "caption": {
-            "zh": "长会话采集中的实际状态与榨汁运行（模拟数据）",
-            "en": "Collection status and juicing during long-chat sampling (demo data)"
+            "zh": "仅监测模式下的 Codex 进度与 Claude 历史用量",
+            "en": "Codex progress and Claude usage history in monitor-only mode"
+          }
+        },
+        {
+          "id": "monitor-only",
+          "platform": "windows",
+          "kind": "home",
+          "view": "home",
+          "file": "home-zh-light-native-monitor-checking-green.png",
+          "receipt": "home-zh-light-native-monitor-checking-green.png.json",
+          "dimensions": [
+            [
+              2760,
+              1800
+            ]
+          ],
+          "accent": "green",
+          "theme": "light",
+          "language": "zh",
+          "highlight": true,
+          "caption": {
+            "zh": "仅监测模式下的 Codex 进度与 Claude 历史用量",
+            "en": "Codex progress and Claude usage history in monitor-only mode"
+          }
+        },
+        {
+          "id": "weekly-only",
+          "platform": "macos",
+          "kind": "rules",
+          "view": "rules",
+          "file": "rules-pro-window.png",
+          "receipt": "rules-pro-window.json",
+          "dimensions": [
+            [
+              1380,
+              900
+            ],
+            [
+              2760,
+              1800
+            ]
+          ],
+          "accent": "purple",
+          "theme": "dark",
+          "language": "en",
+          "highlight": true,
+          "caption": {
+            "zh": "仅有周额度时的监控窗口",
+            "en": "Operating rules for a weekly-only account"
+          }
+        },
+        {
+          "id": "weekly-only",
+          "platform": "windows",
+          "kind": "rules",
+          "view": "rules",
+          "file": "rules-en-dark-native-monitor-pro-purple.png",
+          "receipt": "rules-en-dark-native-monitor-pro-purple.png.json",
+          "dimensions": [
+            [
+              2760,
+              1800
+            ]
+          ],
+          "accent": "purple",
+          "theme": "dark",
+          "language": "en",
+          "highlight": true,
+          "caption": {
+            "zh": "仅有周额度时的监控窗口",
+            "en": "Operating rules for a weekly-only account"
+          }
+        },
+        {
+          "id": "plus-window",
+          "platform": "macos",
+          "kind": "rules",
+          "view": "rules",
+          "file": "rules-plus-window.png",
+          "receipt": "rules-plus-window.json",
+          "dimensions": [
+            [
+              1380,
+              900
+            ],
+            [
+              2760,
+              1800
+            ]
+          ],
+          "accent": "blue",
+          "theme": "light",
+          "language": "zh",
+          "highlight": false,
+          "caption": {
+            "zh": "在五小时和周额度之间切换",
+            "en": "Choose between five-hour and weekly windows"
           }
         },
         {
@@ -877,54 +921,10 @@
           "accent": "blue",
           "theme": "light",
           "language": "zh",
-          "highlight": true,
+          "highlight": false,
           "caption": {
-            "zh": "Plus：五小时与周额度可选（模拟数据）",
-            "en": "Plus: five-hour and weekly choices (demo data)"
-          }
-        },
-        {
-          "id": "pro-window",
-          "platform": "windows",
-          "kind": "rules",
-          "view": "rules",
-          "file": "rules-en-dark-native-monitor-pro-purple.png",
-          "receipt": "rules-en-dark-native-monitor-pro-purple.png.json",
-          "dimensions": [
-            [
-              2760,
-              1800
-            ]
-          ],
-          "accent": "purple",
-          "theme": "dark",
-          "language": "en",
-          "highlight": true,
-          "caption": {
-            "zh": "Pro：周额度默认选中，五小时置灰（模拟数据）",
-            "en": "Pro: weekly selected, five-hour disabled (demo data)"
-          }
-        },
-        {
-          "id": "checking-active",
-          "platform": "windows",
-          "kind": "home",
-          "view": "home",
-          "file": "home-zh-light-native-monitor-checking-green.png",
-          "receipt": "home-zh-light-native-monitor-checking-green.png.json",
-          "dimensions": [
-            [
-              2760,
-              1800
-            ]
-          ],
-          "accent": "green",
-          "theme": "light",
-          "language": "zh",
-          "highlight": true,
-          "caption": {
-            "zh": "长会话采集中的实际状态与榨汁运行（模拟数据）",
-            "en": "Collection status and juicing during long-chat sampling (demo data)"
+            "zh": "在五小时和周额度之间切换",
+            "en": "Choose between five-hour and weekly windows"
           }
         },
         {

@@ -4,62 +4,15 @@
   "running": true,
   "healthy": true,
   "stale": false,
-  "control_paused": false,
-  "control_enabled": true,
+  "control_paused": true,
+  "control_enabled": false,
   "control_revision": 4,
   "tasks": [
     {
-      "id": "demo-chat-0",
-      "key": "codex:local:demo-chat-0",
-      "name": "整理项目的部署说明",
-      "state": "watching",
-      "auto_resume": true,
-      "manual_hold": false,
-      "revision": 3,
-      "can_control": true,
-      "category": "codex",
-      "source_label": "Codex · 本机",
-      "runtime": {
-        "type": "active"
-      },
-      "execution_stage": {
-        "text": "正在核对已完成的部署步骤，随后整理发布说明。",
-        "phase": "progress",
-        "updated_at": 1792785600
-      },
-      "plan": {
-        "state": "off",
-        "prompt": "继续任务",
-        "revision": 2
-      }
-    },
-    {
-      "id": "demo-chat-1",
-      "key": "codex:local:demo-chat-1",
-      "name": "已管理但未打开的聊天",
-      "state": "watching",
-      "auto_resume": true,
-      "manual_hold": false,
-      "revision": 3,
-      "can_control": true,
-      "category": "codex",
-      "source_label": "Codex · 本机",
-      "runtime": {
-        "type": "notLoaded"
-      },
-      "execution_stage": null,
-      "plan": {
-        "state": "off",
-        "prompt": "继续任务",
-        "revision": 2
-      },
-      "connection_error": null
-    },
-    {
-      "id": "demo-chat-2",
-      "key": "codex:local:demo-chat-2",
-      "name": "示例离线聊天",
-      "state": "watching",
+      "id": "demo0001",
+      "key": "codex:local:demo0001",
+      "name": "整理部署说明",
+      "state": "unmanaged",
       "auto_resume": false,
       "manual_hold": false,
       "revision": 3,
@@ -67,44 +20,87 @@
       "category": "codex",
       "source_label": "Codex · 本机",
       "runtime": {
-        "type": "unknown"
+        "type": "active",
+        "source": "history"
       },
       "execution_stage": {
-        "text": "客户端未连接，执行阶段暂不可读。",
+        "text": "已核对部署步骤，正在整理安装说明。",
         "phase": "progress",
         "updated_at": 1792785600
       },
-      "plan": {
-        "state": "off",
-        "prompt": "继续任务",
-        "revision": 2
-      },
+      "plan": null,
+      "managed": false,
       "kind": "codex",
-      "host_id": "local"
-    }
-  ],
-  "events": [
+      "host_id": "local",
+      "auto_connection": "off",
+      "auto_pending": false
+    },
     {
-      "id": 1,
-      "created": 1792785600,
-      "state": "watching",
-      "name": "整理项目的部署说明",
-      "detail": {}
+      "id": "demo0002",
+      "key": "codex:local:demo0002",
+      "name": "核对使用指南",
+      "state": "unmanaged",
+      "auto_resume": false,
+      "manual_hold": false,
+      "revision": 3,
+      "can_control": false,
+      "category": "codex",
+      "source_label": "Codex · 本机",
+      "runtime": {
+        "type": "idle",
+        "source": "history"
+      },
+      "execution_stage": {
+        "text": "已更新中英文使用指南。",
+        "phase": "final_answer",
+        "updated_at": 1792785000
+      },
+      "plan": null,
+      "connection_error": null,
+      "managed": false,
+      "kind": "codex",
+      "host_id": "local",
+      "auto_connection": "off",
+      "auto_pending": false
+    },
+    {
+      "id": "demo0003",
+      "key": "codex:local:demo0003",
+      "name": "整理反馈",
+      "state": "unmanaged",
+      "auto_resume": false,
+      "manual_hold": false,
+      "revision": 3,
+      "can_control": false,
+      "category": "codex",
+      "source_label": "Codex · 本机",
+      "runtime": {
+        "type": "idle",
+        "source": "history"
+      },
+      "execution_stage": {
+        "text": "已完成反馈分类。",
+        "phase": "final_answer",
+        "updated_at": 1792784400
+      },
+      "plan": null,
+      "kind": "codex",
+      "host_id": "local",
+      "managed": false,
+      "auto_connection": "off",
+      "auto_pending": false
     }
   ],
+  "events": [],
   "usage": {
     "account": {
       "id": "demo-account-preview",
       "name": "示例账号",
       "email": "preview@example.invalid",
       "type": "chatgpt",
-      "plan_type": "plus"
+      "plan_type": "pro"
     },
     "windows": {
-      "five_hour": {
-        "remaining": 72,
-        "reset": 1792792800
-      },
       "weekly": {
         "remaining": 47,
         "reset": 1792958400
@@ -112,30 +108,32 @@
     },
     "observed_at": 1792785600,
     "stale": false,
-    "reset_credits": {
-      "supported": true,
-      "available_count": 2,
-      "credits": [
-        {
-          "id": "demo-reset-credit",
-          "status": "available",
-          "title": "额度重置机会",
-          "description": "符合条件时可在官方客户端使用。",
-          "resetType": "codexRateLimits",
-          "grantedAt": 1792785600,
-          "expiresAt": 1793390400
-        }
-      ]
-    },
     "quota_state": "metered",
+    "quota_windows": [
+      {
+        "id": "weekly",
+        "kind": "weekly",
+        "minutes": 10080,
+        "remaining": 47,
+        "reset": 1792958400
+      }
+    ],
     "monitoring": {
       "requested_window": "auto",
-      "effective_window": "five_hour",
-      "minutes": 300,
+      "effective_window": "weekly",
+      "minutes": 10080,
       "window_key": "primary",
-      "five_hour_available": true,
+      "five_hour_available": false,
       "weekly_available": true,
       "state": "ready"
+    },
+    "scheduling_available": true,
+    "scheduling_window": {
+      "id": "weekly",
+      "kind": "weekly",
+      "minutes": 10080,
+      "remaining": 47,
+      "reset": 1792958400
     },
     "service_allowed": true,
     "blocked": false
@@ -202,9 +200,30 @@
   "quota_state": "metered",
   "usage_stale": false,
   "service_error": "",
-  "control_available": true,
-  "collection_in_progress": true,
+  "control_available": false,
+  "collection_in_progress": false,
   "collection_seconds": 18.4,
   "phase": "normal",
-  "quota_phase": "normal"
+  "quota_phase": "normal",
+  "claude_usage": {
+    "source": "desktop_history",
+    "stale": true,
+    "observed_at": 1792783800,
+    "quota_windows": [
+      {
+        "id": "five_hour",
+        "kind": "five_hour",
+        "minutes": 300,
+        "remaining": 68,
+        "reset": null
+      },
+      {
+        "id": "seven_day",
+        "kind": "weekly",
+        "minutes": 10080,
+        "remaining": 54,
+        "reset": null
+      }
+    ]
+  }
 }

@@ -115,8 +115,8 @@
         {
           "id": "demo-reset-credit",
           "status": "available",
-          "title": "额度重置机会",
-          "description": "符合条件时可在官方客户端使用。",
+          "title": "Quota reset",
+          "description": "Available in the official client when eligible.",
           "resetType": "codexRateLimits",
           "grantedAt": 1792785600,
           "expiresAt": 1793390400
