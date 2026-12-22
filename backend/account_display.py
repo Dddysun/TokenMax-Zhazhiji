@@ -51,6 +51,9 @@ def display_snapshot(account_response, quota_response, limit_id, observed_at, au
     account = (account_response or {}).get("account") or {}
     account = account if isinstance(account, dict) else {}
     local = local_profile(account, auth_path)
+    workspace = text(quota_response.get("accountId"))
+    if workspace and local.get("id") != workspace:
+        local = {}
     buckets = quota_response.get("rateLimitsByLimitId")
     raw = (buckets.get(limit_id) if isinstance(buckets, dict) else quota_response.get("rateLimits")) or {}
     if not isinstance(raw, dict) or raw.get("limitId", limit_id) != limit_id:
@@ -58,7 +61,7 @@ def display_snapshot(account_response, quota_response, limit_id, observed_at, au
     plan = text(raw.get("planType") or account.get("planType"), 80)
     profile = None
     if account:
-        profile = {"id": text(account.get("id")) or local.get("id"),
+        profile = {"id": workspace or text(account.get("id")) or local.get("id"),
                    "name": text(account.get("name")) or local.get("name"),
                    "email": text(account.get("email")), "type": text(account.get("type"), 80),
                    "plan_type": plan,

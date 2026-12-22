@@ -42,13 +42,19 @@ class WindowPolicyTests(unittest.TestCase):
             self.assertTrue(pause_needed(sample, cfg))
             self.assertFalse(quota_usable(sample, cfg))
 
-    def test_pro_defaults_to_weekly_and_cannot_choose_a_five_hour_window(self):
+    def test_pro_prefers_weekly_but_respects_actual_durations(self):
         value = read(limits(meter(300, 80), meter(10080, 60), planType='pro'))
         state = monitoring_state(value, CONFIG)
         self.assertEqual(state['effective_window'], 'weekly')
-        self.assertFalse(state['five_hour_available'])
+        self.assertTrue(state['five_hour_available'])
         self.assertTrue(state['weekly_available'])
-        self.assertEqual(classify(value, dict(CONFIG, monitor_window='five_hour')), 'unknown')
+        self.assertEqual(monitoring_state(value, dict(CONFIG, monitor_window='five_hour'))['minutes'], 300)
+        for plan in ('pro', 'ultra', 'prolite', 'other'):
+            weekly = read(limits(meter(10080, 60), None, planType=plan))
+            self.assertFalse(monitoring_state(weekly, CONFIG)['five_hour_available'])
+            self.assertEqual(monitoring_state(weekly, CONFIG)['minutes'], 10080)
+            only_short = read(limits(meter(300, 80), None, planType=plan))
+            self.assertEqual(monitoring_state(only_short, CONFIG)['minutes'], 300)
 
     def test_missing_selected_window_does_not_silently_switch_or_interrupt(self):
         value = read(limits(None, meter(10080, 80)))

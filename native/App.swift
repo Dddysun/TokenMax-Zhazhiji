@@ -79,6 +79,11 @@ final class MissionModel: ObservableObject {
     private var stopReceipt: MissionStopReceipt?
     private var stopCallbacks: [(MissionStopReceipt) -> Void] = []
 
+    var hasQuotaReading: Bool { snapshot?.usage?.visibleWindows.isEmpty == false }
+    var quotaStale: Bool {
+        guard connected, let usage = snapshot?.usage, let observed = usage.observed_at else { return true }
+        return usage.stale != false || Date().timeIntervalSince1970 - observed > 90
+    }
     var logoState: MissionLogoState {
         MissionLogoControl.state(connected:connected,paused:paused,snapshot:snapshot)
     }
@@ -231,7 +236,7 @@ final class MissionModel: ObservableObject {
         perform(["action": !state.running ? "start" : state.control_paused ? "enable" : "pause", "revision": state.control_revision])
     }
     func setAutomatic(_ chat: MissionChat, enabled: Bool) {
-        guard chat.controllable else { return }
+        guard !enabled || chat.controllable else { return }
         perform(MissionCommands.automatic(chat, enabled: enabled))
     }
     func editPrompt(_ chat: MissionChat, text: String) {
@@ -240,7 +245,7 @@ final class MissionModel: ObservableObject {
         drafts[chat.key] = MissionDraft(text: text, revision: revision)
     }
     func savePlan(_ chat: MissionChat, enabled: Bool) {
-        guard chat.controllable else { return }
+        guard !enabled || chat.controllable else { return }
         guard !enabled || (drafts[chat.key]?.text ?? chat.plan?.prompt ?? "").count<=8000 else { notice=L("指令最多允许 8000 个字符；草稿已保留。");return }
         perform(MissionCommands.plan(chat, draft: drafts[chat.key], enabled: enabled))
     }
@@ -336,7 +341,9 @@ final class MissionModel: ObservableObject {
         let p = HardwareState.power()
         power = L("%@ · 电量 %@ · %@", String(describing: p.ac ? "外接电源" : "电池／电源待确认"), String(describing: p.battery.map { "\($0)%" } ?? "未知"), String(describing: HardwareState.lidClosed.map { $0 ? "已合盖" : "开盖" } ?? "机盖状态待确认"))
         if let compatibility = snapshot?.compatibility {
-            if compatibility.status == "client_missing" { client = L("未检测到 Codex 客户端，请安装并登录。") }
+            if snapshot?.control_available == true { client = L("已连接") }
+            else if snapshot?.monitorOnly == true { client = L("仅监测") }
+            else if compatibility.status == "client_missing" { client = L("未检测到 Codex 客户端，请安装并登录。") }
             else if compatibility.supported {
                 client = L("客户端 %@ · 兼容配置已匹配", compatibility.build ?? "—") + (connected ? " · " + L("已连接") : " · " + L("连接待恢复"))
             } else { client = L("客户端 %@ 尚未支持，请检查任务管家更新。", compatibility.build ?? "—") }

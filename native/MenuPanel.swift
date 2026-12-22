@@ -1,5 +1,30 @@
 import SwiftUI
 
+struct ClaudeQuotaSummary: View {
+    var usage: MissionClaudeUsage
+    var body: some View {
+        VStack(alignment:.leading, spacing:6) {
+            HStack {
+                Text("Claude").font(.subheadline.bold())
+                Spacer(minLength:4)
+                if usage.historical { Text(L("历史记录")).font(.caption).opacity(0.8) }
+                Text(String(missionTime(usage.observed_at).prefix(11))).font(.caption2).monospacedDigit().opacity(0.8)
+            }
+            ForEach(usage.quota_windows) { window in
+                HStack(spacing:5) {
+                    Text(window.title)
+                    Spacer(minLength:1)
+                    if let reset = window.reset {
+                        Text(String(missionTime(reset).prefix(11))).font(.caption2).opacity(0.8)
+                            .help(L("下次刷新 ") + missionTime(reset))
+                    }
+                    Text(window.remaining.map{String(format:"%.1f%%",$0)} ?? "—").monospacedDigit().bold()
+                }.font(.caption).lineLimit(1).minimumScaleFactor(0.85)
+            }
+        }
+    }
+}
+
 struct MissionMenuPanel: View {
     @ObservedObject var model: MissionModel
     var openWindow:()->Void
@@ -9,13 +34,13 @@ struct MissionMenuPanel: View {
     var body: some View {
         VStack(spacing:0) {
         ScrollView {
-        VStack(alignment:.leading,spacing:16) {
+        VStack(alignment:.leading,spacing:10) {
             HStack {
                 HStack(spacing:8) { JuicerLogo(state:model.logoState).frame(width:32,height:32); Text(L("TOKEN榨汁机")).font(.headline) }
                 Spacer()
                 Text(model.snapshot?.usage?.account?.subscription ?? L("待识别")).font(.caption).foregroundStyle(.secondary)
             }
-            VStack(alignment:.leading,spacing:14) {
+            VStack(alignment:.leading,spacing:8) {
                 ForEach(model.snapshot?.usage?.visibleWindows ?? []) { window in
                     meter(window.title,quota:window.value)
                 }
@@ -27,13 +52,24 @@ struct MissionMenuPanel: View {
                 if let credits=model.snapshot?.usage?.reset_credits {
                     Text(L("可用重置次数：%@",credits.displayCount)).font(.caption).foregroundStyle(.secondary)
                 }
-                if !model.connected || model.snapshot?.usage?.stale != false { Label(L("额度待同步"),systemImage:"clock").font(.caption).foregroundStyle(.orange) }
+                if model.quotaStale {
+                    Label(model.hasQuotaReading ? L("额度待同步 · 上次记录") : L("额度待同步"),systemImage:"clock").font(.caption).foregroundStyle(.orange)
+                }
             }
+            if let claude = model.snapshot?.claude_usage {
+                Divider()
+                ClaudeQuotaSummary(usage:claude)
+            }
+            if model.snapshot?.monitorOnly == true { Label(L("仅监测"),systemImage:"eye").font(.caption) }
+            if model.snapshot?.monitorOnly != true || !model.paused {
             HStack(spacing:8) {
-                Button(model.paused ? L("开始榨汁") : L("暂停榨汁")) { model.setGlobalAutomatic(model.paused) }.frame(maxWidth:.infinity)
-                Button(L("暂停所有任务")) { model.pauseAllTasks() }.frame(maxWidth:.infinity)
+                Button(model.paused ? L("开始榨汁") : L("暂停榨汁")) { model.setGlobalAutomatic(model.paused) }.frame(maxWidth:.infinity).disabled(model.paused && model.snapshot?.control_available == false)
+                if model.snapshot?.monitorOnly != true {
+                Button(L("暂停所有任务")) { model.pauseAllTasks() }.frame(maxWidth:.infinity).disabled(model.snapshot?.control_available == false)
                     .help(L("暂停允许接管的执行中任务，并关闭全局自动控制。手动暂停的任务需手动恢复。"))
+                }
             }.controlSize(.small).disabled(model.busy || !model.connected || model.snapshot?.bulk_pause?.state == "pending" || model.snapshot?.bulk_pause?.state == "processing")
+            }
             if let result=model.snapshot?.bulk_pause {
                 HStack {
                     Text(L("暂停 %@ · 跳过 %@ · 待处理 %@",String(result.paused),String(result.skipped),String(result.failed))).font(.caption).foregroundStyle(result.failed>0 ? .orange : .secondary)
@@ -82,11 +118,17 @@ struct MissionMenuPanel: View {
     }
     func meter(_ title:String,quota:MissionQuota?) -> some View {
         VStack(alignment:.leading,spacing:6) {
-            HStack { Text(L(title)).font(.callout); Spacer(); Text(quota?.validRemaining.map { String(format:"%.1f%%",$0) } ?? L("未提供")).font(.callout.bold()).monospacedDigit() }
+            HStack {
+                Text(L(title)).font(.callout)
+                Spacer()
+                if let reset = quota?.reset {
+                    Text(L("下次刷新 ") + String(missionTime(reset).prefix(11))).font(.caption).foregroundStyle(.secondary)
+                }
+                Text(quota?.validRemaining.map { String(format:"%.1f%%",$0) } ?? L("未提供")).font(.callout.bold()).monospacedDigit() }
             if let remaining=quota?.validRemaining {
                 ProgressView(value:remaining,total:100).tint(remaining<=10 ? .orange : .accentColor)
             }
-            Text(quota?.reset.map { L("下次刷新 %@",missionTime($0)) } ?? L("刷新时间未提供")).font(.caption).foregroundStyle(.secondary)
+
         }
     }
 }

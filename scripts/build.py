@@ -20,6 +20,28 @@ def run(args, **kwargs):
     return subprocess.run(list(map(str, args)), check=True, **kwargs)
 
 
+def bundle_websockets(resources):
+    """Pinned Python-only UDS client. An offline build can supply the same wheel."""
+    import io
+    import urllib.request
+    import zipfile
+    url = "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl"
+    path = os.environ.get("TOKENMAX_WEBSOCKETS_WHEEL")
+    if path:
+        data = Path(path).read_bytes()
+    else:
+        with urllib.request.urlopen(url, timeout=35) as response:
+            data = response.read(2_000_000)
+    if hashlib.sha256(data).hexdigest() != "c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9":
+        raise ValueError("unexpected websockets wheel")
+    with zipfile.ZipFile(io.BytesIO(data)) as wheel:
+        for name in wheel.namelist():
+            if name.startswith("websockets/") and name.endswith(".py"):
+                wheel.extract(name, resources / "backend")
+        (resources / "third-party/WEBSOCKETS-LICENSE").write_bytes(
+            wheel.read("websockets-17.4.dist-info/licenses/LICENSE"))
+
+
 def runtime(source, target):
     source = Path(source).resolve()
     info = subprocess.check_output([str(source / "bin/python3"), "-B", "-I", "-c",
@@ -112,6 +134,7 @@ def build(args):
         if path.suffix == ".py" or path.name == "config.example.json": shutil.copyfile(path, backend / path.name)
     pyversion = runtime(args.python_runtime, resources / "python")
     shutil.copytree(ROOT / "third-party", resources / "third-party")
+    bundle_websockets(resources)
     shutil.copyfile(ROOT / "docs/USER_GUIDE.md", resources / "USER_GUIDE.md")
     shutil.copyfile(ROOT / "VERSION", resources / "VERSION")
     run([resources / "python/bin/python3", "-B", "-I", backend / "app_host.py", "--self-test"])

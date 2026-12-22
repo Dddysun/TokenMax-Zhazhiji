@@ -99,7 +99,7 @@ import Foundation
         precondition(weekly.usage?.account?.subscription == "Pro")
         precondition(weekly.usage?.visibleWindows.count == 1 && weekly.usage?.visibleWindows.first?.minutes == 10080)
         precondition(weekly.usage?.visibleWindows.first?.title == "周额度" && weekly.usage?.canSchedule == true)
-        precondition(weekly.usage?.missingWindowNote == "未提供五小时窗口")
+        precondition(weekly.usage?.missingWindowNote == nil)
         precondition(weekly.usage?.scheduleWindow?.minutes == 10080)
         var weeklyUsage = weekly.usage!
         precondition(weeklyUsage.permitsImmediate(minimum:20))

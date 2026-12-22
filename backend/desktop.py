@@ -1,8 +1,8 @@
-"""Local desktop coordination adapter. Uses the installed app's versioned IPC.
+"""Local control through a verified legacy client or opt-in shared Codex server.
 
 No app patching, injected JavaScript, credentials, or GUI keystrokes. The native
 router performs owner discovery and routes each operation to the existing owner.
-This is a private, version-pinned compatibility adapter, not a public OpenAI API.
+Only the legacy route depends on a version-specific private contract.
 """
 import asyncio
 import contextlib
@@ -309,40 +309,52 @@ class DesktopAdapter:
         self.unloaded = set()
         self.discovery_error = None
         self.account_display = None
-        self.control_available = not IS_WINDOWS
+        self.control_available = False
+        self.shared = not IS_WINDOWS and os.getenv('TOKENMAX_SHARED_CODEX') == '1'
+        self.workspace = None
+        self.login = None
         self.control_error = None
 
     async def start(self):
-        from compatibility import require_supported
-        if IS_WINDOWS:
-            # Quota/history remain usable when the optional desktop transport
-            # is closed, not running, or not yet covered by a Windows profile.
-            await self.quota.start()
-            await self.refresh_control()
-            return
-        require_supported()
+        # Quota and directory must not depend on a particular desktop build.
         await self.quota.start()
-        await self.ipc.start()
-        self.control_available = True
+        if not self.shared:
+            await self.refresh_control()
 
     async def refresh_control(self):
-        if self.control_available and not self.ipc.disconnected:
+        from compatibility import desktop_compatibility
+        enabled = self.config.get('desktop_control_enabled')
+        supported = enabled and (self.shared or desktop_compatibility()['supported'])
+        if supported and not self.shared and self.control_available and not self.ipc.disconnected:
             return True
         self.control_available = False
         self.available = []
         self.views.clear()
         self.discovery_signatures.clear()
         self.unloaded.clear()
-        if not self.config.get('desktop_control_enabled'):
-            self.control_error = 'desktop_control_disabled'
+        if not supported:
+            self.control_error = 'desktop_version_not_verified' if enabled else 'desktop_control_disabled'
+            await self.ipc.close()
             return False
-        from compatibility import desktop_compatibility
-        if not desktop_compatibility()['supported']:
-            self.control_error = 'desktop_version_not_verified'
-            return False
+        if self.shared:
+            from shared_server import SharedServer
+            try:
+                if not isinstance(self.ipc, SharedServer) or self.ipc.disconnected:
+                    await self.ipc.close()
+                    self.ipc = SharedServer()
+                    await self.ipc.start()
+                if (self.workspace, self.login) != getattr(self, 'identity_fields', (None, None)):
+                    raise DesktopError("unverified local workspace")
+                self.available = await self.ipc.discover(self.workspace, self.login)
+                self.control_available = bool(self.available)
+                self.control_error = None if self.available else 'no_shared_threads'
+            except Exception:
+                self.control_error = 'shared_server_unavailable'
+                await self.ipc.close()
+            return self.control_available
         try:
             await self.ipc.close()
-            self.ipc = DesktopIPC(self.config.get('desktop_socket'))
+            self.ipc = DesktopIPC(self.config.get('desktop_socket'), timeout=self.config.get("rpc_timeout_seconds", 30))
             await asyncio.wait_for(self.ipc.start(), self.config.get('desktop_connect_timeout_seconds', 8))
             self.control_available = True
             self.control_error = None
@@ -352,6 +364,8 @@ class DesktopAdapter:
         return self.control_available
 
     async def discover(self):
+        if self.shared:
+            return list(self.available)
         if not self.control_available or self.ipc.disconnected:
             self.available = []
             return []
@@ -405,11 +419,17 @@ class DesktopAdapter:
         params = params or {}
         if method in ("turn/start", "turn/interrupt", "thread/goal/set"):
             from compatibility import require_supported
-            require_supported()  # Recheck after client updates while the service is running.
             if not self.control_available or self.ipc.disconnected:
                 raise DesktopError('desktop control connection has not been verified')
+            if not self.shared:
+                require_supported()
+            elif (method == "thread/goal/set" or params.get("goal") or
+                  not self.ipc.matches(self.workspace, self.login)):
+                raise DesktopError("shared session or operation not verified")
+            elif (self.workspace, self.login) != getattr(self, 'identity_fields', (None, None)):
+                raise DesktopError("different local workspace")
         if method.startswith("account/"):
-            if method == "account/rateLimits/read" and self.config.get("fresh_quota_reads"):
+            if method == "account/rateLimits/read" and (self.shared or self.config.get("fresh_quota_reads")):
                 from rpc import Rpc
                 probe = Rpc(self.quota.command, self.quota.timeout)
                 try:
@@ -421,6 +441,9 @@ class DesktopAdapter:
                     except Exception:
                         account = None  # Optional display failure must not hide low quota.
                     result = await probe.call(method, params)
+                    self.workspace = result.get("accountId")
+                    current = account.get("account") if isinstance(account, dict) else None
+                    self.login = current.get("email") if isinstance(current, dict) else None
                     from account_display import display_snapshot
                     self.account_display = display_snapshot(account, result,
                         self.config.get("limit_id", "codex"), time.time())
@@ -484,6 +507,10 @@ class DesktopAdapter:
             if "_guardian_expected_turn_id" in params and params["_guardian_expected_turn_id"] != prior:
                 raise DesktopError("conversation changed before dispatch")
             request = {k: v for k, v in params.items() if not k.startswith("_guardian_")}
+            if self.shared:
+                if "_guardian_expected_turn_id" not in params:
+                    raise DesktopError("shared dispatch needs a checkpoint")
+                return await self.ipc.dispatch(tid, request, prior)
             try:
                 await self.ipc.start_turn(tid, request, host)
             except (DesktopError, asyncio.TimeoutError):
@@ -504,6 +531,9 @@ class DesktopAdapter:
         raise DesktopError("unsupported adapter operation")
 
     async def verify_latest(self, thread_id, turn_id):
+        if self.shared:
+            turns = (await self.ipc.snapshot(thread_id))["turns"]
+            return bool(turns) and turns[0]["id"] == turn_id
         # Read persisted metadata in a separate read-only request path, without
         # resuming the thread. This catches a stale desktop view before a plan.
         from rpc import Rpc
@@ -518,6 +548,13 @@ class DesktopAdapter:
             await probe.close()
 
     async def ensure_loaded(self, thread_id):
+        if not self.control_available or self.ipc.disconnected:
+            raise DesktopError("desktop control unavailable")
+        if self.shared:
+            if thread_id not in self.available:
+                raise DesktopOwnerUnavailable("shared conversation is not loaded")
+            await self.ipc.snapshot(thread_id)
+            return
         try:
             await self.ipc.owner(thread_id)
             if thread_id not in self.available:

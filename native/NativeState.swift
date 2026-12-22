@@ -44,6 +44,8 @@ struct MissionSnapshot: Decodable {
     var tasks: [MissionChat]
     var events: [MissionEvent]
     var usage: MissionUsage?
+    var claude_usage: MissionClaudeUsage?
+    var monitorOnly: Bool { running && healthy && control_available == false }
     var catalog: MissionCatalog?
     var policy: MissionPolicy
     var compatibility: MissionCompatibility?
@@ -59,6 +61,13 @@ struct MissionCatalog: Decodable {
     var local_error: String?
 }
 struct MissionPolicy: Decodable { var pause: Double; var resume: Double; var confirm_seconds: Double }
+struct MissionClaudeUsage: Decodable {
+    var source: String
+    var stale: Bool
+    var observed_at: Double
+    var quota_windows: [MissionQuotaWindow]
+    var historical: Bool { stale || source == "desktop_history" }
+}
 struct MissionUsage: Decodable {
     var account: MissionAccount?
     var windows: MissionWindows
@@ -126,15 +135,13 @@ struct MissionUsage: Decodable {
         let hasFive=visibleWindows.contains { $0.kind == "five_hour" }
         let hasWeek=visibleWindows.contains { $0.kind == "weekly" }
         if !hasFive && !hasWeek { return L("仅显示服务返回的额度窗口") }
-        if !hasFive { return L("未提供五小时窗口") }
         if !hasWeek { return L("未提供周额度窗口") }
         return nil
     }
     func canMonitor(_ window:String) -> Bool {
         guard ["five_hour","weekly"].contains(window), stale != true, quota_state != "unknown" else { return false }
-        let pro=account?.plan_type?.lowercased().split(separator:"_").first == "pro"
         if window == "five_hour" {
-            return !pro && (monitoring?.five_hour_available ?? visibleWindows.contains {$0.minutes == 300})
+            return (monitoring?.five_hour_available ?? visibleWindows.contains {$0.minutes == 300})
         }
         return monitoring?.weekly_available ?? visibleWindows.contains {$0.minutes == 10080}
     }
@@ -155,7 +162,7 @@ struct MissionAccount: Decodable {
     var initials: String { String(displayName.split(separator: " ").prefix(2).compactMap { $0.first }).uppercased() }
     var subscription: String {
         guard let plan_type, !plan_type.isEmpty else { return L("待识别") }
-        let known = ["free":"Free", "plus":"Plus", "pro":"Pro", "go":"Go", "team":"Team", "business":"Business", "enterprise":"Enterprise", "edu":"Edu"]
+        let known = ["free":"Free", "plus":"Plus", "pro":"Pro", "ultra":"Ultra", "go":"Go", "team":"Team", "business":"Business", "enterprise":"Enterprise", "edu":"Edu"]
         return known[plan_type.lowercased()] ?? plan_type
     }
 }
@@ -182,7 +189,7 @@ struct MissionQuotaWindow: Decodable, Identifiable {
         return L("%@分钟额度",String(format:"%.0f",minutes))
     }
 }
-struct MissionRuntime: Decodable { var type: String?; var activeFlags: [String]? }
+struct MissionRuntime: Decodable { var type: String?; var source: String?; var activeFlags: [String]? }
 struct MissionStage: Decodable { var text: String?; var phase: String?; var updated_at: Double? }
 struct MissionPlan: Decodable {
     var state: String; var prompt: String?; var revision: Int; var reason: String?
@@ -262,7 +269,8 @@ struct MissionChat: Decodable, Identifiable {
         if state == "resume_intent" { return L("确认续做中") }
         if state == "paused" { return recovery_first_seen == nil ? L("等待恢复") : L("复核恢复条件") }
         if !(runtime?.activeFlags ?? []).isEmpty { return L("等待你处理") }
-        if runtime?.type == "active" { return L("执行中") }
+        if runtime?.type == "active" { return runtime?.source == "history" ? L("最近活跃") : L("执行中") }
+        if runtime?.type == "interrupted" { return L("已中断") }
         if auto_pending == true { return L("正在连接") }
         return ["idle":L("等待指令"), "notLoaded":L("未打开"), "systemError":L("回合出错")][runtime?.type ?? ""] ?? (controllable ? L("状态待核对") : L("状态待同步"))
     }
@@ -422,7 +430,7 @@ enum MissionLogoControl {
     static func state(connected: Bool, paused: Bool, snapshot: MissionSnapshot?) -> MissionLogoState {
         if paused || snapshot?.running == false { return .idle }
         guard connected, let snapshot else { return .disconnected }
-        if snapshot.service_error?.isEmpty == false || snapshot.compatibility?.status == "update_required" { return .error }
+        if snapshot.service_error?.isEmpty == false || (snapshot.compatibility?.status == "update_required" && snapshot.control_available == nil) { return .error }
         if snapshot.stale || snapshot.usage?.stale == true || snapshot.desktop_connection_error?.isEmpty == false { return .disconnected }
         if snapshot.quota_phase == "low" || snapshot.quota_phase == "blocked" || snapshot.usage?.blocked == true { return .waiting }
         if snapshot.usage?.quota_state == "metered", snapshot.usage?.visibleWindows.contains(where: {

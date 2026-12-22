@@ -89,14 +89,14 @@ struct MissionWindow: View {
         }
     }
     var sidebar: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 16) {
             HStack(spacing: 12) {
                 JuicerLogo(state:model.logoState,darkSurface:true).frame(width:54,height:54)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(L("任务管家")).font(.title2.bold())
                     Text("TOKENMAX / LOCAL").font(.system(size: 10, weight: .semibold, design: .monospaced)).tracking(2).foregroundStyle(.white.opacity(0.5))
                 }
-            }.padding(.bottom, 16)
+            }.padding(.bottom, 8)
             Text(L("工作空间")).font(.caption).foregroundStyle(.white.opacity(0.5))
             VStack(spacing: 6) {
                 nav(L("来一杯"), icon: "square.grid.2x2", key: "tasks")
@@ -104,8 +104,15 @@ struct MissionWindow: View {
                 nav(L("运行规则"), icon: "slider.horizontal.3", key: "rules")
             }
             Divider().overlay(.white.opacity(0.15))
-            usage
-            Spacer(minLength: 10)
+            ScrollView {
+                VStack(alignment:.leading,spacing:14) {
+                    usage
+                    if let claude = model.snapshot?.claude_usage {
+                        Divider().overlay(.white.opacity(0.15))
+                        ClaudeQuotaSummary(usage:claude)
+                    }
+                }.padding(.trailing,2)
+            }
             account
             Divider().overlay(.white.opacity(0.15))
             Button(action: showSettings) { Label(L("设置与系统权限"), systemImage: "gearshape").frame(maxWidth: .infinity, alignment: .leading) }
@@ -120,8 +127,8 @@ struct MissionWindow: View {
         }.buttonStyle(.plain)
     }
     var usage: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack { Text(L("当前额度")).font(.subheadline.bold()); Spacer(); Text(model.snapshot?.usage?.account?.subscription ?? L("待识别")).font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4).background(.white.opacity(0.12)).clipShape(Capsule()) }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack { Text(model.snapshot?.claude_usage == nil ? L("当前额度") : "Codex").font(.subheadline.bold()); Spacer(); Text(model.snapshot?.usage?.account?.subscription ?? L("待识别")).font(.caption.bold()).padding(.horizontal, 8).padding(.vertical, 4).background(.white.opacity(0.12)).clipShape(Capsule()) }
             ForEach(model.snapshot?.usage?.visibleWindows ?? []) { window in
                 quota(window.title, value: window.value)
             }
@@ -132,13 +139,10 @@ struct MissionWindow: View {
             } else if model.snapshot?.usage == nil {
                 Text(L("额度待同步")).font(.caption).foregroundStyle(.white.opacity(0.65))
             }
-            Text(usageStale ? L("额度待同步 · 上次记录") : L("服务实际限额 · 本机时区"))
-                .font(.caption2).foregroundStyle(usageStale ? Color.orange : .white.opacity(0.5))
+            if model.quotaStale && model.hasQuotaReading {
+                Text(L("额度待同步 · 上次记录")).font(.caption2).foregroundStyle(.orange)
+            }
         }
-    }
-    var usageStale: Bool {
-        guard model.connected, let usage = model.snapshot?.usage, let observed = usage.observed_at else { return true }
-        return usage.stale != false || Date().timeIntervalSince1970 - observed > 90
     }
     func quota(_ title: String, value: MissionQuota?) -> some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -168,11 +172,13 @@ struct MissionWindow: View {
                     Text(account?.email ?? L("登录信息未提供")).font(.caption2).foregroundStyle(.white.opacity(0.5)).lineLimit(1)
                 }
             }
+            if account?.id != nil {
             Text(L("账号 ID")).font(.caption2).foregroundStyle(.white.opacity(0.5))
             HStack(alignment: .top) {
-                Text(account?.id ?? L("接口暂未提供")).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).lineLimit(3)
+                Text(account?.id ?? L("不可用")).font(.system(size: 10, design: .monospaced)).textSelection(.enabled).lineLimit(3)
                 Spacer(minLength: 0)
                 if let id = account?.id { Button { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(id, forType: .string) } label: { Image(systemName: "doc.on.doc") }.buttonStyle(.plain).help(L("复制账号 ID")) }
+            }
             }
         }
     }
@@ -191,17 +197,24 @@ struct MissionWindow: View {
             HStack(alignment: .center) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("来一杯")).font(.system(size: 28, weight: .bold))
-                    Text(L("根据可用额度管理任务暂停、恢复和预约执行。")).foregroundStyle(.secondary)
                 }
                 Spacer()
                 VStack(alignment: .trailing, spacing: 8) {
-                    Text(model.logoState.title).font(.caption).foregroundStyle(.secondary)
-                    Button(model.snapshot?.running == false ? L("启动后台服务") : model.paused ? L("开始榨汁") : L("暂停榨汁")) { model.toggleAutomatic() }.disabled(!model.connected || model.busy)
+                    if model.snapshot?.healthy == false && model.snapshot?.running == true {
+                        Text(L("等待连接")).font(.caption).foregroundStyle(.secondary)
+                    } else if model.snapshot?.monitorOnly == true {
+                        Label(L("仅监测"),systemImage:"eye").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    } else {
+                        Text(model.logoState.title).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if model.snapshot?.monitorOnly != true || !model.paused {
+                    Button(model.snapshot?.running == false ? L("启动后台服务") : model.paused ? L("开始榨汁") : L("暂停榨汁")) { model.toggleAutomatic() }.disabled(!model.connected || model.busy || (model.paused && model.snapshot?.running == true && model.snapshot?.control_available == false))
+                    }
                 }
             }
             HStack(spacing: 0) {
                 statistic(L("聊天目录"), count: model.snapshot?.codexTasks.count ?? 0)
-                statistic(L("正在执行"), count: model.snapshot?.codexTasks.filter { $0.active }.count ?? 0)
+                statistic(model.snapshot?.monitorOnly == true ? L("最近活跃") : L("正在执行"), count: model.snapshot?.codexTasks.filter { $0.active }.count ?? 0)
                 statistic(L("等待恢复 / 预约"), count: model.snapshot?.codexTasks.filter { $0.waiting || $0.plan?.scheduled == true }.count ?? 0)
                 statistic(L("需要留意"), count: model.snapshot?.codexTasks.filter { $0.attention }.count ?? 0)
             }.padding(.vertical, 14).background(Color(nsColor: .controlBackgroundColor)).clipShape(RoundedRectangle(cornerRadius: 10))
@@ -213,7 +226,7 @@ struct MissionWindow: View {
             }
             ScrollView {
                 LazyVStack(spacing: 12) {
-                    if chats.isEmpty { ContentUnavailableView(model.snapshot == nil ? L("正在读取聊天目录") : L("没有匹配的聊天"), systemImage: "terminal", description: Text(L("Codex 任务目录将在后台连接后更新。"))) }
+                    if chats.isEmpty { ContentUnavailableView(model.snapshot?.healthy != true ? L("等待连接") : L("没有匹配的聊天"), systemImage: "terminal") }
                     ForEach(chats, id: \.key) { chat in MissionChatRow(model: model, chat: chat, showDetail: { selected = chat.key }) }
                 }.padding(.trailing, 4)
             }
@@ -338,6 +351,20 @@ struct MissionChatRow: View {
                     Text(chat.execution_stage?.text ?? L("暂未读取到执行进展")).font(.callout).foregroundStyle(.secondary).lineLimit(5).textSelection(.enabled)
                 }.padding(12).frame(maxWidth:.infinity,alignment:.leading).background(model.tint.opacity(0.05)).clipShape(RoundedRectangle(cornerRadius:8))
             }.frame(maxWidth:.infinity,alignment:.leading)
+            if !chat.controllable {
+                if chat.automatic || chat.plan?.scheduled == true || chat.plan?.state == "needs_review" {
+                    VStack(alignment:.trailing, spacing:10) {
+                        if chat.automatic {
+                            Toggle(L("榨汁状态"),isOn:Binding(get:{chat.automatic},set:{model.setAutomatic(chat,enabled:$0)}))
+                                .toggleStyle(.switch).controlSize(.small).disabled(locked)
+                        }
+                        if chat.plan?.scheduled == true || chat.plan?.state == "needs_review" {
+                            Button(L("取消此预约")){model.savePlan(chat,enabled:false)}
+                                .disabled(locked || chat.plan?.state == "sending")
+                        }
+                    }
+                }
+            } else {
             VStack(alignment:.leading,spacing:10) {
                 HStack(alignment:.center,spacing:10) {
                     Text(L("额度恢复后执行 · 一次性")).font(.caption).foregroundStyle(.secondary)
@@ -368,8 +395,7 @@ struct MissionChatRow: View {
                     Button(chat.plan?.scheduled == true ? L("保存指令") : L("保存并预约")){model.savePlan(chat,enabled:true)}.disabled(locked || !chat.controllable || chat.plan?.state == "sending" || !canSchedule)
                     Button(L("立刻执行")){model.executeNow(chat)}.buttonStyle(MissionPrimaryButtonStyle(fill:model.tint,text:model.accentForeground)).disabled(locked || !chat.canExecute || !quotaPermitsImmediate)
                 }
-                if !chat.controllable {Text(L("Codex 客户端连接尚未通过核验，暂不能发送指令。")).font(.caption).foregroundStyle(.secondary)}
-                else if !canSchedule {Text(model.snapshot?.usage?.schedulingUnavailableNote ?? L("额度信息不完整，自动发送暂不可用")).font(.caption).foregroundStyle(.secondary)}
+                if !canSchedule {Text(model.snapshot?.usage?.schedulingUnavailableNote ?? L("额度信息不完整，自动发送暂不可用")).font(.caption).foregroundStyle(.secondary)}
                 if let receipt=chat.immediate {
                     VStack(alignment:.leading,spacing:4) {
                         Text(L(receipt.label)).font(.caption.bold()).foregroundStyle(receipt.state == "sent" ? MissionPalette.accent(.green) : .secondary)
@@ -380,6 +406,7 @@ struct MissionChatRow: View {
                 if let reason=chat.plan?.reason {Text(L(reason)).font(.caption).foregroundStyle(.orange)}
                 if chat.plan?.state == "needs_review" {Button(L("取消此预约")){model.savePlan(chat,enabled:false)}.disabled(locked)}
             }.frame(maxWidth:.infinity,alignment:.leading)
+            }
         }.padding(18).background(Color(nsColor:.controlBackgroundColor)).clipShape(RoundedRectangle(cornerRadius:10))
     }
 }
@@ -400,14 +427,15 @@ struct MissionRulesEditor: View {
             VStack(alignment:.leading,spacing:22) {
                 VStack(alignment:.leading,spacing:8) {
                     Text(L("运行规则")).font(.largeTitle.bold())
-                    Text(L("调整任务管家的控制阈值与检查间隔。服务额度与刷新时间由官方返回，不能在此修改。")).foregroundStyle(.secondary)
                 }
                 GroupBox {
                     VStack(alignment:.leading,spacing:16) {
                         VStack(alignment:.leading,spacing:10) {
                             Text(L("监控窗口")).font(.headline)
                             HStack(spacing:14) {
-                                windowChoice("five_hour",title:L("五小时额度"))
+                                if model.snapshot?.usage?.visibleWindows.contains(where: {$0.minutes == 300}) == true || current?.requestedWindow == "five_hour" {
+                                    windowChoice("five_hour",title:L("五小时额度"))
+                                }
                                 windowChoice("weekly",title:L("周额度"))
                             }
                             Text(L("暂停和恢复阈值用于所选窗口；其他窗口用尽或服务禁止使用时仍会暂停。"))
@@ -475,6 +503,8 @@ struct MissionRulesEditor: View {
         let bound=MissionRuleFields.bounds[key]!
         let minimum=max(bound.lowerBound,current?.bounds?[key]?.min ?? bound.lowerBound)
         let maximum=min(bound.upperBound,current?.bounds?[key]?.max ?? bound.upperBound)
+        let number=Int((text[key] ?? "").trimmingCharacters(in:.whitespacesAndNewlines))
+        let invalid=model.rulesDraftRevision != nil && !(number.map { $0 >= minimum && $0 <= maximum } ?? false)
         return HStack(spacing:18) {
             VStack(alignment:.leading,spacing:5) {
                 Text(MissionRuleFields.title(key)).font(.headline)
@@ -483,6 +513,7 @@ struct MissionRulesEditor: View {
             Spacer()
             TextField("",text:Binding(get:{text[key] ?? ""},set:{model.editRule(key,text:$0)}))
                 .textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing).frame(width:100)
+                .overlay(RoundedRectangle(cornerRadius:5).stroke(invalid ? Color.red : Color.clear, lineWidth:1.5).allowsHitTesting(false))
                 .disabled(!model.connected || current == nil || model.rulesSaving)
                 .accessibilityLabel(MissionRuleFields.title(key))
         }
@@ -500,7 +531,7 @@ struct MissionResetCreditDetails: View {
                         Text(credit.displayTitle).font(.callout.weight(.medium))
                         if let description=credit.description,!description.isEmpty {Text(description).font(.caption).foregroundStyle(.secondary)}
                         HStack {
-                            if let status=credit.status {Text(L("状态：%@",status))}
+                            if let status=credit.status {Text(L("状态：%@",status == "available" ? L("可用") : status))}
                             if let expires=credit.expiresAt {Text(L("有效期至 %@",missionTime(expires)))}
                         }.font(.caption).foregroundStyle(.secondary)
                     }

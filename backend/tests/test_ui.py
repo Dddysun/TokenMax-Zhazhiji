@@ -21,15 +21,21 @@ class InterfaceTests(unittest.TestCase):
         platform = mock.patch("ui.IS_WINDOWS", False)
         platform.start()
         self.addCleanup(platform.stop)
+        claude = mock.patch("ui.claude_snapshot",return_value=None)
+        claude.start()
+        self.addCleanup(claude.stop)
+        client = mock.patch("ui.desktop_compatibility", return_value={"supported":True})
+        client.start()
+        self.addCleanup(client.stop)
         self.temp = tempfile.TemporaryDirectory()
         root = Path(self.temp.name)
-        config = dict(CONFIG, state_dir=str(root / "state"))
+        config = dict(CONFIG, desktop_control_enabled=True, state_dir=str(root / "state"))
         self.config_path = root / "config.json"
         self.config_path.write_text(json.dumps(config))
         self.store = Store(root / "state")
         self.store.save_task({"id": "task-1", "name": "GUI 验收任务 <script>", "state": "watching", "scope": "test"})
         self.store.put("task_runtime", {"task-1": {"status": {"type": "active", "activeFlags": []}, "observed_at": time.time()}})
-        (root / "state/status.json").write_text(json.dumps({"observed_at": time.time(), "phase": "normal", "quota": {"internal_only": True}}))
+        (root / "state/status.json").write_text(json.dumps({"observed_at": time.time(), "phase": "normal", "control_available":isinstance(self, InterfaceTests), "quota": {"internal_only": True}}))
         self.lease = open_lock(root / "state/daemon.lock")
         lock_file(self.lease)
         self.server = make_server(self.config_path, 0)
@@ -122,6 +128,19 @@ class InterfaceTests(unittest.TestCase):
                 self.assertTrue(data['healthy'])
                 self.assertEqual(data['control_enabled'], available)
 
+    def test_read_only_mode_suppresses_stale_live_state_and_rejects_control(self):
+        self.prepare_catalog()
+        local = entry("task-1", "Current")
+        local.update(runtime={"type":"interrupted", "source":"history"},status_observed_at=time.time())
+        self.store.put("chat_catalog",{"items":[local],"scope":"test"})
+        with mock.patch("ui.desktop_compatibility", return_value={"supported":False}):
+            state = json.loads(self.request()[2])
+            self.assertTrue(state["healthy"])
+            self.assertFalse(state["tasks"][0]["can_control"])
+            self.assertEqual(state["tasks"][0]["runtime"]["type"],"interrupted")
+            self.assertEqual(self.request("POST","/api/action",{"action":"enable","revision":0})[0],409)
+            self.assertEqual(self.request("POST","/api/action",{"action":"set_auto","enabled":False,"key":local["key"],"revision":0})[0],200)
+
     def test_profile_not_sampled_is_unknown(self):
         data = json.loads(self.request()[2])
         self.assertIsNone(data["usage"]["account"])
@@ -208,7 +227,7 @@ class InterfaceTests(unittest.TestCase):
 
     def prepare_catalog(self):
         now=time.time()
-        report={"observed_at":now,"phase":"normal","quota":{"observed_at":now,"scope":"test","windows":{"primary":{"remaining":8,"minutes":300,"reset":2000000000}}}}
+        report={"control_available":True,"observed_at":now,"phase":"normal","quota":{"observed_at":now,"scope":"test","windows":{"primary":{"remaining":8,"minutes":300,"reset":2000000000}}}}
         (Path(self.temp.name)/"state/status.json").write_text(json.dumps(report))
         self.store.put("last_report",report)
         local=entry("task-1","Renamed chat")
@@ -367,7 +386,7 @@ class InterfaceTests(unittest.TestCase):
 
     def test_immediate_request_is_durable_idempotent_and_has_separate_receipt(self):
         local, _ = self.prepare_catalog()
-        report = {"phase": "normal", "observed_at": time.time(), "quota": sample(remaining=70)}
+        report = {"control_available":True,"phase": "normal", "observed_at": time.time(), "quota": sample(remaining=70)}
         report["quota"].update(observed_at=time.time(), scope="test")
         (Path(self.temp.name)/"state/status.json").write_text(json.dumps(report))
         payload = {"action": "execute_now", "key": local["key"], "prompt": "只回复：即时执行验证成功",
@@ -383,7 +402,7 @@ class InterfaceTests(unittest.TestCase):
 
     def test_immediate_low_quota_is_rejected_and_no_request_is_enqueued(self):
         local, _ = self.prepare_catalog()
-        report = {"phase": "low", "observed_at": time.time(), "quota": sample(remaining=8)}
+        report = {"control_available":True,"phase": "low", "observed_at": time.time(), "quota": sample(remaining=8)}
         report["quota"].update(observed_at=time.time(), scope="test")
         (Path(self.temp.name)/"state/status.json").write_text(json.dumps(report))
         status, _, body = self.request("POST", "/api/action", {"action": "execute_now", "key": local["key"],

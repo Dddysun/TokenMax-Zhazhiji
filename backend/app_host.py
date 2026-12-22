@@ -275,6 +275,9 @@ def self_test():
     import ssl
     import tempfile
     import ui, desktop, immediate, plans, catalog, stages, manual, account_display, identity_scope
+    import shared_server, claude_usage, paginated
+    if sys.platform == "darwin" and (ROOT / "websockets").is_dir():
+        from websockets.asyncio.client import unix_connect
     # Include the cold imports that previously appeared only after live use.
     import encodings.idna, pkgutil, stringprep
     runtime = ROOT.parent / "python"

@@ -6,6 +6,13 @@ enum NativeLocalization {
     static let english: [String:String] = {
         let data = #"""
 {
+  "最近活跃": "Recently active",
+  "已中断": "Interrupted",
+  "仅监测": "Monitor only",
+  "可用": "Available",
+  "需辅助服务和锁屏": "Requires the helper and a locked screen",
+  "历史记录": "History",
+  "客户端控制未连接": "Client control unavailable",
   "监控窗口": "Monitoring window",
   "暂停和恢复阈值用于所选窗口；其他窗口用尽或服务禁止使用时仍会暂停。": "Pause and resume thresholds apply to the selected window. An exhausted other window or a service block still pauses work.",
   "所选窗口暂不可用，请重新选择或等待额度核验。": "The selected window is unavailable. Choose another window or wait for verification.",

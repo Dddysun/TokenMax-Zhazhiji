@@ -549,6 +549,8 @@ async def identity_for(rpc, store=None):
     if auth_path.exists():
         auth = json.loads(auth_path.read_text(encoding="utf-8"))
         workspace = (auth.get("tokens") or {}).get("account_id") or auth.get("account_id")
+    if getattr(rpc, "shared", False):
+        rpc.identity_fields = (workspace, account.get("email"))
     if not account.get("email") and not workspace:
         raise ValueError("stable account identity unavailable")
     from identity_scope import stable_account_scope
@@ -662,14 +664,15 @@ def publish_cycle_status(store, config, sample, phase, started, rpc, control_ava
               "observed_at_dubai": local_time(observed), "mode": config["mode"],
               "phase": phase, "supervisor_paused": store.get("supervisor_paused", False), "quota": sample,
               "control_available": control_available,
+              "control_transport": ("shared" if getattr(rpc, "shared", False) else "legacy") if control_available else None,
               "desktop_connection_error": getattr(rpc, 'control_error', None),
               "collection_in_progress": collecting,
               "collection_started_at": started, "collection_seconds": max(0, time.time()-started),
               "tasks": [{k: t.get(k) for k in ("id", "name", "state", "reason")} for t in store.tasks()],
-              "desktop_control": ("connected to existing native desktop session owners; private version-pinned IPC"
+              "desktop_control": ("shared Codex app server" if control_available and getattr(rpc, "shared", False) else
+                  "connected to existing native desktop session owners; private version-pinned IPC"
                   if config.get("desktop_control_enabled") and control_available else
-                  "Windows read-only monitoring; control connection is not verified" if os.name == 'nt' else
-                  "unverified; only explicitly adopted, loaded sessions are controllable"),
+                  "read-only monitoring; no verified control connection"),
               "desktop_discovery_error": getattr(rpc, "discovery_error", None),
               "task_errors": store.get("task_errors", {}),
               "unmanaged_desktop_sessions": store.get("desktop_unmanaged", {})}
@@ -703,6 +706,18 @@ async def run(config, once=False):
     except BlockingIOError:
         raise SystemExit("榨汁机已在运行；使用 status 查看。")
     store.put("stop_requested", False)
+    if not IS_WINDOWS and os.getenv("TOKENMAX_SHARED_CODEX") == "1":
+        # Selecting another transport never counts as consent to run saved work.
+        store.put("supervisor_paused", True)
+        with store.db:
+            # A click intended for the earlier transport must not take effect
+            # later just because a different transport became available.
+            dropped = store.db.execute(
+                "UPDATE requests SET state='failed',result=? WHERE kind IN ('execute_now','pause_all') AND state='pending'",
+                (json.dumps({"message":"已切换连接，操作已取消"}),))
+            if dropped.rowcount and (store.get('bulk_pause_result') or {}).get('state') == 'pending':
+                store.db.execute("UPDATE kv SET value=? WHERE key='bulk_pause_result'",
+                    (json.dumps({'state':'unknown','total':0,'paused':0,'skipped':0,'failed':0}),))
     power_guard = None
     if sys.platform == "darwin" and config.get("power_guard_enabled", True):
         try:
@@ -741,9 +756,12 @@ async def run(config, once=False):
                 phase = classify(sample, config)
                 if hasattr(rpc, 'refresh_control'):
                     await rpc.refresh_control()
+                    if getattr(rpc, "shared", False) and getattr(rpc, "control_available", False):
+                        rpc.ipc.policy = dict(config, require_service_allowed=True)
                 control_available = (config.get('desktop_control_enabled', False) and getattr(rpc, 'control_available', False)
                                      if hasattr(rpc, 'refresh_control') else os.name != 'nt')
-                publish_cycle_status(store, config, sample, phase, started, rpc, control_available, collecting=True)
+                if not getattr(rpc, "shared", False):
+                    publish_cycle_status(store, config, sample, phase, started, rpc, control_available, collecting=True)
                 discovered_ids = list(getattr(rpc, 'available', []))
                 if control_available and hasattr(rpc, 'discover'):
                     # Showing current status is independent of permission to
@@ -772,19 +790,27 @@ async def run(config, once=False):
                 supervisor_paused = store.get("supervisor_paused", False)
                 controller = Controller(rpc, store, config, identity, identity_check=lambda: identity_for(rpc, store))
                 if config.get("desktop_control_enabled") or os.name == 'nt':
-                    # Directory faults never stop quota protection for loaded chats.
+                    directory = {}
+                    # Legacy directory faults never stop protection for previously verified chats.
                     try:
                         from catalog import refresh_catalog
-                        await refresh_catalog(rpc, store, dict(config, control_available=control_available), identity)
+                        directory = await refresh_catalog(rpc, store, dict(config, control_available=control_available), identity)
                     except Exception as exc:
                         store.put("catalog_error", type(exc).__name__)
+                if getattr(rpc, 'shared', False) and control_available:
+                    # An open socket alone is insufficient. Verify at least one
+                    # owned, fully readable session in this collection pass.
+                    usable = any(row.get("can_control") for row in (directory or {}).get("items", []))
+                    if not usable or rpc.ipc.disconnected:
+                        control_available = rpc.control_available = False
+                        rpc.control_error = "no_shared_threads"
                 if config["mode"] == "control" and control_available:
                     from manual import pause_requests
                     await pause_requests(controller, sample)
                     from immediate import ImmediateRunner
                     await ImmediateRunner(controller).tick(sample)
                 if config["mode"] == "control" and not supervisor_paused and control_available:
-                    if config.get("desktop_control_enabled") and config.get("desktop_auto_discover"):
+                    if config.get("desktop_control_enabled") and config.get("desktop_auto_discover") and not getattr(rpc, "shared", False):
                         stage = "desktop_discovery"
                         excluded = set(config.get("desktop_excluded_ids", []))
                         registered = {task["id"] for task in store.tasks()}
@@ -813,7 +839,7 @@ async def run(config, once=False):
                     phase = classify(sample, config)
                 # A transport can fail during collection after a healthy quota
                 # read. Report that failure now, then reconnect on the next pass.
-                if getattr(getattr(rpc, "ipc", None), "disconnected", False):
+                if control_available and getattr(getattr(rpc, "ipc", None), "disconnected", False):
                     control_available = False
                     rpc.control_available = False
                     rpc.control_error = rpc.ipc.last_error or "desktop connection unavailable"
@@ -862,9 +888,9 @@ async def run(config, once=False):
                     break
                 if config.get("host_pid") and not process_alive(config["host_pid"]):
                     return 0
-                if store.db.execute("SELECT 1 FROM requests WHERE kind IN ('execute_now','pause_all') AND state='pending' LIMIT 1").fetchone():
+                if rpc and getattr(rpc, "control_available", True) and store.db.execute("SELECT 1 FROM requests WHERE kind IN ('execute_now','pause_all') AND state='pending' LIMIT 1").fetchone():
                     break  # A manual click wakes the existing executor within a second.
-                if not store.get('supervisor_paused',False) and store.db.execute("SELECT 1 FROM requests WHERE kind='adopt' AND state='pending' LIMIT 1").fetchone():
+                if rpc and getattr(rpc, "control_available", True) and not store.get('supervisor_paused',False) and store.db.execute("SELECT 1 FROM requests WHERE kind='adopt' AND state='pending' LIMIT 1").fetchone():
                     break
                 if rpc and rpc.changed.is_set():
                     rpc.changed.clear()

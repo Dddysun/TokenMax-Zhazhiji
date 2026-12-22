@@ -121,10 +121,13 @@ def monitoring_state(sample, config=None):
         requested = 'unavailable'
     windows = window_map(sample)
     pro = str(sample.get('plan_type') or '').lower().split('_')[0] == 'pro'
-    five = not pro and any(w['minutes'] == 300 for w in windows.values())
+    five = any(w['minutes'] == 300 for w in windows.values())
     weekly = any(w['minutes'] == 10080 for w in windows.values())
-    candidates = [(key, window) for key, window in windows.items()
-                  if not (pro and window['minutes'] == 300)]
+    candidates = list(windows.items())
+    # Preserve the legacy Pro default if the server actually returns a week.
+    # An explicit choice and a sole window always follow the measured limits.
+    if requested == 'auto' and pro and weekly:
+        candidates = [(k, w) for k, w in candidates if w['minutes'] == 10080]
     if requested != 'auto':
         duration = {'five_hour': 300, 'weekly': 10080}.get(requested)
         candidates = [(key, window) for key, window in candidates if window['minutes'] == duration]

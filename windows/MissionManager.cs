@@ -989,7 +989,7 @@ namespace CodexMissionManager
             if (stateBlock == null || globalButton == null) return;
             bool enabled = Json.Bool(snapshot, "control_enabled") && String.IsNullOrEmpty(connectionError);
             bool stopped = !Json.Bool(snapshot, "running") || Json.Bool(snapshot, "control_paused", true);
-            stateBlock.Text = stopped ? T("榨汁已停止", "Juicing stopped") : enabled ? T("榨汁已开启", "Juicing on") : T("状态待核验", "Awaiting verification");
+            stateBlock.Text = Healthy && !ControlAvailable ? T("仅监测", "Monitor only") : stopped ? T("榨汁已停止", "Juicing stopped") : enabled ? T("榨汁已开启", "Juicing on") : T("状态待核验", "Awaiting verification");
             globalButton.Content = !Json.Bool(snapshot, "running") ? T("启动后台服务", "Start background service") : Json.Bool(snapshot, "control_paused", true) ? T("开始榨汁", "Start Juicing") : T("暂停榨汁", "Pause Juicing");
             globalButton.IsEnabled = !busy && (fixtureMode || host == null || (baseUri != null && Json.Bool(snapshot, "running")
                 && (!Json.Bool(snapshot, "control_paused", true) || (ControlAvailable && Healthy))));
@@ -1041,7 +1041,7 @@ namespace CodexMissionManager
             string plan = Subscription(account);
             var heading = new DockPanel(); var chipText = SideText(plan, 10, true);
             var chip = new Border { Background = Tint(Brushes.White, 0.12), CornerRadius = new CornerRadius(12), Padding = new Thickness(8, 4, 8, 4), Child = chipText }; DockPanel.SetDock(chip, Dock.Right); heading.Children.Add(chip);
-            var headingText = SideText(T("当前额度", "Available quota"), 11, true); headingText.VerticalAlignment = VerticalAlignment.Center; heading.Children.Add(headingText); quotaPanel.Children.Add(heading);
+            var headingText = SideText(Json.Child(snapshot, "claude_usage").Count == 0 ? T("当前额度", "Available quota") : "Codex", 11, true); headingText.VerticalAlignment = VerticalAlignment.Center; heading.Children.Add(headingText); quotaPanel.Children.Add(heading);
             foreach (var window in VisibleWindows(usage))
             {
                 var group = new StackPanel { Margin = new Thickness(0, 16, 0, 0) };
@@ -1064,6 +1064,13 @@ namespace CodexMissionManager
             string resetCredits = ResetCreditSummary(usage); if (resetCredits.Length > 0) { var earned = SideText(resetCredits, 10); earned.Margin = new Thickness(0, 14, 0, 0); earned.ToolTip = ResetCreditDetails(usage); quotaPanel.Children.Add(earned); }
             bool stale = UsageStale(usage); var freshness = SideText(stale ? T("额度待同步 · 上次记录", "Quota awaiting update · Saved reading") : T("服务实际限额 · 本机时区", "Service-reported limits · Local time"), 10);
             freshness.Foreground = stale ? Brushes.DarkOrange : Tint(Brushes.White, 0.5); freshness.Margin = new Thickness(0, 16, 0, 0); quotaPanel.Children.Add(freshness);
+            var claudeSummary = ClaudeSummary();
+            if (claudeSummary.Length > 0) {
+                var label = SideText(claudeSummary, 10);
+                label.Margin = new Thickness(0, 14, 0, 0);
+                label.TextWrapping = TextWrapping.Wrap;
+                quotaPanel.Children.Add(label);
+            }
             if (accountPanel == null) return; accountPanel.Children.Clear();
             string name = Json.Text(account, "name", Json.Text(account, "email", T("未识别账号", "Account not identified")));
             var identity = new StackPanel { Orientation = Orientation.Horizontal };
@@ -1078,10 +1085,23 @@ namespace CodexMissionManager
             if (Json.Get(account, "id") != null) { var copy = MakePlainButton(Glyph("copy", Tint(Brushes.White, 0.82), 14), delegate { try { Clipboard.SetText(id); } catch { } }); copy.Margin = new Thickness(8, 0, 0, 0); copy.ToolTip = T("复制账号 ID", "Copy account ID"); copy.VerticalAlignment = VerticalAlignment.Top; DockPanel.SetDock(copy, Dock.Right); idRow.Children.Add(copy); }
             var idText = SideText(id, 10, true); idText.FontFamily = new FontFamily("Consolas"); idText.MaxHeight = 40; idRow.Children.Add(idText); accountPanel.Children.Add(idRow);
         }
+        string ClaudeSummary()
+        {
+            var usage = Json.Child(snapshot, "claude_usage");
+            var windows = Json.Rows(usage, "quota_windows");
+            if (windows.Count == 0) return "";
+            bool historic = Json.Bool(usage, "stale") || Json.Text(usage, "source") == "desktop_history";
+            var lines = new List<string> { "Claude" + (historic ? T(" · 历史记录", " · History") : "") + "  " + FormatTime(Json.Number(usage, "observed_at")) };
+            foreach (var window in windows) {
+                lines.Add(WindowTitle(Json.Number(window, "minutes")) + "  " + Json.Number(window, "remaining").ToString("0.0", CultureInfo.InvariantCulture) + "%");
+                if (Json.Number(window, "reset") > 0) lines.Add(T("下次刷新 ", "Next reset ") + FormatTime(Json.Number(window, "reset")));
+            }
+            return String.Join(Environment.NewLine, lines);
+        }
         string Subscription(Dictionary<string, object> account)
         {
             string plan = Json.Text(account, "plan_type", T("待识别", "Not identified"));
-            var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { {"free","Free"}, {"go","Go"}, {"plus","Plus"}, {"pro","Pro"}, {"team","Team"}, {"business","Business"}, {"enterprise","Enterprise"}, {"edu","Edu"} };
+            var known = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { {"free","Free"}, {"go","Go"}, {"plus","Plus"}, {"pro","Pro"}, {"ultra","Ultra"}, {"team","Team"}, {"business","Business"}, {"enterprise","Enterprise"}, {"edu","Edu"} };
             string value; return known.TryGetValue(plan, out value) ? value : plan;
         }
         bool UsageStale(Dictionary<string, object> usage)
@@ -1279,10 +1299,8 @@ namespace CodexMissionManager
         {
             var usage = Json.Child(snapshot, "usage");
             if (Json.Bool(usage, "stale", true) || Json.Text(usage, "quota_state") == "unknown") return false;
-            string plan = Json.Text(Json.Child(usage, "account"), "plan_type").ToLowerInvariant().Split('_')[0];
             var monitoring = Json.Child(usage, "monitoring");
             string key = choice == "five_hour" ? "five_hour_available" : "weekly_available";
-            if (choice == "five_hour" && plan == "pro") return false;
             return monitoring.ContainsKey(key) ? Json.Bool(monitoring, key)
                 : VisibleWindows(usage).Any(w => Json.Number(w, "minutes") == (choice == "five_hour" ? 300 : 10080));
         }
@@ -1358,6 +1376,8 @@ namespace CodexMissionManager
             monitorWeekly.IsEnabled = available && !rulesSaving && CanMonitorWindow("weekly");
             monitorFive.Opacity = CanMonitorWindow("five_hour") ? 1 : 0.42;
             monitorWeekly.Opacity = CanMonitorWindow("weekly") ? 1 : 0.42;
+            monitorFive.Visibility = VisibleWindows(Json.Child(snapshot, "usage")).Any(w => Json.Number(w, "minutes") == 300)
+                || SelectedMonitorWindow() == "five_hour" ? Visibility.Visible : Visibility.Collapsed;
             monitorFive.ToolTip = CanMonitorWindow("five_hour") ? T("五小时额度", "Five-hour quota") : T("该账号未提供此额度窗口。", "This account does not provide this quota window.");
             monitorWeekly.ToolTip = CanMonitorWindow("weekly") ? T("周额度", "Weekly quota") : T("该账号未提供此额度窗口。", "This account does not provide this quota window.");
             string monitorState = Json.Text(Json.Child(Json.Child(snapshot, "usage"), "monitoring"), "state");
@@ -1793,6 +1813,13 @@ namespace CodexMissionManager
             else if (windows.Count == 0) availability = T("额度信息尚未核实", "Allowance has not been verified");
             if (availability.Length > 0) { var note = Text(availability, 10); note.Foreground = secondary; note.Margin = new Thickness(0, 14, 0, 0); body.Children.Add(note); }
             string resetCredits = ResetCreditSummary(usage); if (resetCredits.Length > 0) { var earned = Text(resetCredits, 11); earned.Foreground = secondary; earned.Margin = new Thickness(0, 14, 0, 0); earned.ToolTip = ResetCreditDetails(usage); body.Children.Add(earned); }
+            var claudeSummary = ClaudeSummary();
+            if (claudeSummary.Length > 0) {
+                var detail = Text(claudeSummary, 11);
+                detail.Margin = new Thickness(0, 12, 0, 0);
+                detail.TextWrapping = TextWrapping.Wrap;
+                body.Children.Add(detail);
+            }
             if (UsageStale(usage)) { var stale = Text(T("◷  额度待同步", "◷  Quota awaiting update"), 10); stale.Foreground = Brushes.DarkOrange; stale.Margin = new Thickness(0, 14, 0, 0); body.Children.Add(stale); }
             var controls = new Grid { Margin = new Thickness(0, 16, 0, 0) }; controls.ColumnDefinitions.Add(new ColumnDefinition()); controls.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) }); controls.ColumnDefinitions.Add(new ColumnDefinition());
             string bulkState = Json.Text(Json.Child(snapshot, "bulk_pause"), "state"); bool bulkBusy = bulkState == "pending" || bulkState == "processing";
@@ -2392,7 +2419,8 @@ namespace CodexMissionManager
             var runtime = Json.Child(chat, "runtime"); IEnumerable flags = Json.Get(runtime, "activeFlags") as IEnumerable;
             if (flags != null && flags.Cast<object>().Any()) return owner.T("等待你处理", "Needs your attention");
             string type = Json.Text(runtime, "type");
-            if (type == "active") return owner.T("执行中", "Running");
+            if (type == "active") return Json.Text(runtime, "source") == "history" ? owner.T("最近活跃", "Recently active") : owner.T("执行中", "Running");
+            if (type == "interrupted") return owner.T("已中断", "Interrupted");
             if (Json.Bool(chat, "auto_pending")) return owner.T("正在连接", "Connecting");
             if (type == "idle") return owner.T("等待指令", "Awaiting instructions");
             if (type == "notLoaded") return owner.T("未打开", "Not open");

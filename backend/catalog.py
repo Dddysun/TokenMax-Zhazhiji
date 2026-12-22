@@ -1,9 +1,9 @@
 """Metadata-only directory of local Codex chats."""
-import os
 from pathlib import Path
 import sqlite3
 import time
 from stages import from_history
+from paginated import project
 from platform_support import sqlite_ro_uri
 
 
@@ -29,18 +29,28 @@ async def refresh_catalog(rpc, store, config, scope):
     try:
         db = sqlite3.connect(sqlite_ro_uri(path), uri=True, timeout=1)
         try:
-            for tid, title, updated, owner, rollout in db.execute(
-                    "SELECT id,coalesce(nullif(name,''),title),updated_at,creator_account_id,rollout_path FROM threads "
-                    "WHERE archived=0 AND source IN ('vscode','cli') ORDER BY updated_at DESC"):
-                if owner and owner != account_id:
+            db.execute("PRAGMA trusted_schema=OFF")
+            columns = {r[1] for r in db.execute("PRAGMA table_info(threads)")}
+            mode = "history_mode" if "history_mode" in columns else "NULL"
+            paged = set()
+            for tid, title, updated, owner, rollout, history_mode in db.execute(
+                    "SELECT id,coalesce(nullif(name,''),title),updated_at,creator_account_id,rollout_path," + mode +
+                    " FROM threads WHERE archived=0 AND source IN ('vscode','cli') ORDER BY updated_at DESC"):
+                if (owner and owner != account_id) or (history_mode == "paginated" and not owner):
                     continue
                 row = entry(tid, title, updated_at=updated)
-                row["execution_stage"] = from_history(rollout, tid, config.get("desktop_sessions_dir"))
+                if history_mode == "paginated":
+                    paged.add(tid)
+                    row.update(status="unknown", execution_stage=None)
+                else:
+                    row["execution_stage"] = from_history(rollout, tid, config.get("desktop_sessions_dir"))
                 local_ids.add(tid)
                 row["status_observed_at"] = now
                 items[row["key"]] = row
         finally:
             db.close()
+        for tid, view in project(path.parent, paged, now, config.get("max_sample_age_seconds", 90)).items():
+            items[chat_key("codex", "local", tid)].update(view)
     except sqlite3.Error as exc:
         error = type(exc).__name__
     # A metadata read never opens a dormant conversation or starts inference.
@@ -62,14 +72,16 @@ async def refresh_catalog(rpc, store, config, scope):
             items[key] = row
         except Exception:
             if key in items:
-                items[key].update(status="unknown", status_observed_at=now)
+                items[key].update(status="unknown", runtime={"type": "unknown"}, status_observed_at=now)
+                if getattr(rpc, 'shared', False):
+                    items[key]["can_control"] = False
     result = {"scope": scope, "account_id": account_id, "observed_at": now,
               "items": sorted(items.values(), key=lambda x: x.get("updated_at") or 0, reverse=True),
               "local_error": error, "local_only": True}
-    if os.name == 'nt' and not config.get('control_available', False):
-        for row in result['items']:
-            if row['category'] == 'codex':
-                row['can_control'] = False
-                row['capability_note'] = 'Windows 客户端控制连接尚未通过核验；当前仅显示目录与执行阶段'
+    for row in result['items']:
+        if config.get('control_available') is False or (
+                getattr(rpc, 'shared', None) and row['id'] not in rpc.available):
+            row['can_control'] = False
+            row['capability_note'] = '仅监测'
     store.put("chat_catalog", result)
     return result

@@ -8,7 +8,6 @@ struct MissionSettings: View {
             VStack(alignment: .leading, spacing: 24) {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(L("设置")).font(.largeTitle.bold())
-                    Text(L("管理外观、后台运行与系统权限。")).foregroundStyle(.secondary)
                 }
                 GroupBox {
                     VStack(alignment: .leading, spacing: 16) {
@@ -21,14 +20,13 @@ struct MissionSettings: View {
                 GroupBox {
                     VStack(alignment: .leading, spacing: 12) {
                         Label(L("客户端连接"), systemImage: "network").font(.headline)
-                        Text(L(model.client)).foregroundStyle(.secondary)
+                        Text(model.snapshot?.monitorOnly == true ? L("仅监测") : L(model.client)).foregroundStyle(.secondary)
                         HStack {
                             Label(model.connected ? L("后台已连接") : L("后台未连接"), systemImage:model.connected ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(model.connected ? Color.green : .orange)
                             Spacer()
                             Button(L("重新检查")) { model.refresh(); Task { await model.refreshControl() } }
                             if model.host == nil { Button(L("重新连接")) { model.startHost() } }
                         }
-                        Text(L("关闭窗口后，任务管家继续在菜单栏运行。")).font(.caption).foregroundStyle(.secondary)
                     }.padding(14)
                 }
                 GroupBox {
@@ -44,7 +42,7 @@ struct MissionSettings: View {
                     VStack(spacing: 0) {
                         permission(title:L("合盖运行辅助服务"), icon:"laptopcomputer", description:L("为无外接显示器的合盖运行提供电源管理支持。"), status:model.signed ? model.helper : L("当前版本暂未提供此功能。"), isOn:Binding(get:{model.helperEnabled},set:{if $0 {model.registerPower()} else {model.removePower()}}), destination:"login", available:model.signed)
                         Divider().padding(.leading, 46)
-                        permission(title:L("合盖运行"), icon:"lock.laptopcomputer", description:L("需先启用辅助服务。开启后按 Control–Command–Q 锁屏。"), status:model.waitingForLock ? L("等待锁屏") : model.closedLidEnabled ? L("已启用") : L("未启用"), isOn:Binding(get:{model.waitingForLock || model.closedLidEnabled},set:{if $0 {model.prepareClosedLid()} else {model.disableClosedLid()}}), destination:"battery", available:model.helperEnabled)
+                        permission(title:L("合盖运行"), icon:"lock.laptopcomputer", description:L("需辅助服务和锁屏"), status:model.waitingForLock ? L("等待锁屏") : model.closedLidEnabled ? L("已启用") : L("未启用"), isOn:Binding(get:{model.waitingForLock || model.closedLidEnabled},set:{if $0 {model.prepareClosedLid()} else {model.disableClosedLid()}}), destination:"battery", available:model.helperEnabled)
                         HStack {
                             Text(L("允许使用电池")).font(.callout)
                             Spacer()

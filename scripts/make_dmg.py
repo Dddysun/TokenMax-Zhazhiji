@@ -23,11 +23,13 @@ def main():
     stage.mkdir()
     shutil.copytree(app, stage / app.name, symlinks=True)
     (stage / "Applications").symlink_to("/Applications")
+    shutil.copy2(Path(__file__).with_name("open-shared.command"), stage / "open-shared.command")
     (stage / "安装说明.txt").write_text(
         "TOKEN榨汁机 / TokenMax V" + version + " 预览版\n\n"
         "将 TokenMax.app 拖入 Applications。关闭窗口后仍在后台运行。\n"
         "升级前请退出旧版；配置与记录保留。旧版名称为 Codex Mission Manager.app，可在退出后移到废纸篓，勿同时运行两个版本。\n"
-        "首次安装请核对账号与聊天，再点“开始榨汁”。需要已登录的兼容 Codex 桌面客户端。\n"
+        "普通启动默认仅在兼容的 Codex 会话中启用控制。其余版本可监测额度。\n"
+        "可选共享模式请先退出两个应用，再运行 open-shared.command。运行期间保持终端打开。\n"
         "Apple Silicon / macOS 14+。此预览未公证，合盖辅助服务不可用。\n\n"
         "Drag TokenMax.app to Applications. Quit the previous version before updating.\n"
         "Settings and history are retained. Remove the old Codex Mission Manager.app after quitting; do not run both copies.\n"

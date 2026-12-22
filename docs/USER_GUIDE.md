@@ -9,6 +9,13 @@
 3. 开启所需聊天的“榨汁状态”开关，再点“开始榨汁”。新安装默认停用。
 4. 在操作记录中查看暂停、续接和发送结果。
 
+### 额度与连接
+
+- **仅监测**表示可以查看额度和会话历史，无法暂停或发送指令。“最近活跃”依据最近 90 秒内写入的进度估计。
+- **Codex** 读取本机已登录客户端实际提供的额度。周额度账号只显示周窗口。套餐字段沿用服务返回值。
+- **Claude** 单独显示本机上次的用量记录。桌面历史可能来自上一个登录的账号，无法证明当前余额。没有数据时隐藏。仅 Claude Code 的状态栏数据带有明确刷新时间，两种来源均不触发任务。
+- **macOS 共享模式（实验）** 需要将应用放入“应用程序”。先结束工作并退出 ChatGPT 与 TokenMax，再运行安装盘里的 `open-shared.command`。如果启动了本地服务，保持终端打开。只允许操作同账号下已加载、可直接输入且通过核对的 Codex 会话。全局自动控制初始暂停，开启前请检查旧授权与预约。仍显示“仅监测”时，请勿依赖自动暂停。用完先退出两个应用，再按 Control-C 结束新启动的服务。下次普通启动即可退出共享模式。
+
 ### 来一杯
 
 - **榨汁状态：**允许按额度暂停、续接该聊天。等待用户输入、审批或已被手动保持的任务不会自动续接。
@@ -31,7 +38,7 @@
 
 ### 运行规则
 
-**监控窗口：**可选五小时额度或周额度。Plus 可选择账号实际返回的窗口；Pro 默认周额度，五小时选项置灰。首次使用和旧设置自动选择：优先五小时，Pro 或仅有周额度时选周。缺失或未核验的窗口不可选择；手动选定的窗口消失后会暂缓自动续接，需重新选择或等待核验。
+**监控窗口：**可选五小时额度或周额度。仅显示账号实际返回的可用窗口。仅有周额度时自动按周监测。双窗口默认优先五小时，原有 Pro 规则优先周额度。缺失或未核验的窗口不可选择；手动选定的窗口消失后会暂缓自动续接，需重新选择或等待核验。
 
 下面的暂停和恢复阈值用于所选窗口。例如选择周额度后，剩余不高于 10% 时暂停，至少恢复到 20% 并通过复核后才续接。其他窗口虽不使用该百分比保留值，但用尽或服务禁止使用仍会暂停。官方未提供固定窗口而仅明确许可使用时，百分比阈值不适用。
 
@@ -83,6 +90,13 @@
 3. Enable **Juicing** for the intended chats, then select **Start Juicing**. New installations start disabled.
 4. Check Activity for pause, resume, and delivery results.
 
+### Quota and connection
+
+- **Monitor only** shows quota and local progress. It cannot pause tasks or send messages. Recently active reflects history written within the past 90 seconds.
+- **Codex** uses the signed-in client's quota windows. A weekly-only account shows one window.
+- **Claude** is display only. Local history can reflect a previous login and lacks reset times. Optional Claude Code status-line samples can include reset times. Missing data hides the section.
+- **Experimental macOS shared mode** requires both apps in Applications. Finish work, quit ChatGPT and TokenMax and run `open-shared.command` from the disk image. Keep its terminal open. Only verified, loaded, same-account Codex sessions with direct input are eligible. Automation starts paused. Review saved permissions and schedules before enabling it. Monitor only means task control is unavailable. Quit both apps before pressing Control-C to stop a newly started service. Launch normally to return to the default mode.
+
 ### Juice Bar
 
 - **Juicing:** permits quota-aware pause and resume for that chat. Input requests, approvals, and manual holds prevent automatic resumption.
@@ -103,7 +117,7 @@ Quota recovery entries show attribution and balance changes; expand details for 
 
 ### Operating rules
 
-**Monitoring window:** choose five-hour or weekly quota. Plus can select windows actually returned for the account. Pro defaults to weekly, with five-hour disabled. New and legacy settings select automatically: five-hour first, or weekly for Pro and weekly-only accounts. Missing or unverified windows cannot be selected. If an explicitly selected window disappears, automatic resumption waits for verification or a new selection.
+**Monitoring window:** choose five-hour or weekly quota. Only actual service windows are selectable. Weekly-only accounts use the weekly allowance. Automatic selection favors five hours when both exist and retains the Pro preference for weekly usage. Missing or unverified windows cannot be selected. If an explicitly selected window disappears, automatic resumption waits for verification or a new selection.
 
 The thresholds below apply to the selected window. For weekly monitoring, the default pauses at 10% or less and resumes only at 20% or more after confirmation. Other windows do not use this reserve threshold, but exhaustion or a service block still pauses eligible tasks. Percentage thresholds do not apply when the service explicitly permits use without fixed windows.
 

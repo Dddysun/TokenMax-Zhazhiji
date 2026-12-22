@@ -19,6 +19,7 @@ from catalog import chat_key, entry
 from plans import get_plan, all_plans, set_plan
 from immediate import enqueue_dispatch, latest_dispatches
 from compatibility import desktop_compatibility
+from claude_usage import snapshot as claude_snapshot
 from rules import effective_config, effective_rules, update_rules
 from quota import reset_credits, monitoring_state, plan_window
 from event_origin import event_origin, origin_detail
@@ -38,6 +39,17 @@ def connection_error_message(value):
     return "连接待恢复"
 
 
+def transport_ready(report, cfg, compatibility):
+    if report.get("control_available") is not True or not cfg.get("desktop_control_enabled"):
+        return False
+    if report.get("control_transport") == "shared":
+        if report.get("collection_in_progress"):
+            return False
+        from shared_server import private_socket
+        return not IS_WINDOWS and os.getenv("TOKENMAX_SHARED_CODEX") == "1" and private_socket()
+    return bool(compatibility["supported"])
+
+
 class Application:
     def __init__(self, config_path):
         self.config_path = Path(config_path)
@@ -54,12 +66,11 @@ class Application:
                 report = {}
             now = time.time()
             compatibility = desktop_compatibility()
-            control_available = (bool(report.get('control_available')) and compatibility['supported']
-                                 if IS_WINDOWS else compatibility['supported'] and report.get('control_available', True))
             running = lock_held(store.directory / "daemon.lock")
             observed = report.get("observed_at")
-            fresh = observed is not None and now - observed <= cfg["max_sample_age_seconds"]
+            fresh = observed is not None and 0 <= now - observed <= cfg["max_sample_age_seconds"]
             healthy = running and fresh and bool(report.get("quota")) and report.get("phase") != "unknown"
+            control_available = healthy and transport_ready(report, cfg, compatibility)
             store.db.execute("BEGIN")
             paused = store.get("supervisor_paused", False)
             task_errors = store.get("task_errors", {})
@@ -120,8 +131,9 @@ class Application:
                     if result["runtime"] is None and runtime_fresh:
                         result["runtime"] = chat.get("runtime") or {"type": chat["status"]}
                 result.update({k: chat.get(k) for k in ("key", "kind", "host_id", "category", "can_control", "capability_note", "source_label", "execution_stage")})
-                if IS_WINDOWS and local and not control_available:
-                    result.update(can_control=False, capability_note='Windows 客户端控制连接尚未通过核验；当前仅显示目录与执行阶段')
+                if local and (not control_available or not chat.get("can_control")):
+                    result.update(can_control=False, capability_note="仅监测", connection_error=None, auto_pending=False)
+                    result["runtime"] = (chat.get("runtime") if runtime_fresh and healthy else None) or {"type":"unknown"}
                 intent = adoption.get(chat['id']) if local else None
                 opted = preferences.get(chat['id'])
                 if not task and opted is True:
@@ -135,10 +147,12 @@ class Application:
                 else:
                     result['auto_connection'] = 'connected' if task else 'off'
                     result['auto_error'] = None
+                if not result["can_control"]:
+                    result.update(auto_error=None, auto_connection="off")
                 result["immediate"] = dispatches.get(chat["key"])
                 plan = get_plan(store, chat["key"])
                 result["plan"] = ({k: plan.get(k) for k in ("state", "prompt", "revision", "armed_at", "armed_window_reset", "armed_window_minutes", "armed_window_key", "reason", "finished_at")}
-                    if plan and (not scope or plan["scope"] == scope) else {"state": "off", "prompt": "继续任务", "revision": (plan or {}).get("revision", 0)})
+                    if plan and (not scope or plan["scope"] == scope) else {"state": "off", "prompt": None, "revision": (plan or {}).get("revision", 0)})
                 tasks.append(result)
             tasks.sort(key=lambda task: chats[task["key"]].get("updated_at") or 0, reverse=True)
             names = {task["id"]: task["name"] for task in tasks}
@@ -189,6 +203,7 @@ class Application:
                 "collection_seconds": report.get('collection_seconds'),
                 "service_error_type": report.get('error'),
                 "tasks": tasks, "events": events,
+                "claude_usage": claude_snapshot(status_path=store.directory.parent / "claude-windows.json"),
                 "usage": usage, "compatibility": compatibility, "rules": rules,
                 "bulk_pause": store.get("bulk_pause_result"),
                 "catalog": {"observed_at": catalog.get("observed_at"), "local_only": True,
@@ -221,16 +236,16 @@ class Application:
                 if result.returncode:
                     raise ValueError("后台启动失败，请查看服务日志")
                 return {"message": "后台启动中", "message_en": "Starting service…"}
-            if IS_WINDOWS:
-                disabling = action in ('pause','hold') or (action in ('set_auto','set_plan') and payload.get('enabled') is False)
-                if not disabling:
-                    try:
-                        current = json.loads((store.directory/'status.json').read_text(encoding='utf-8'))
-                    except (OSError, ValueError):
-                        current = {}
-                    if (not cfg.get('desktop_control_enabled') or not current.get('control_available')
-                            or not desktop_compatibility()['supported']):
-                        raise ValueError('Windows 客户端控制连接尚未通过核验，当前不可发送或启用自动控制')
+            disabling = action in ('pause','hold') or (action in ('set_auto','set_plan') and payload.get('enabled') is False)
+            if not disabling:
+                try:
+                    current = json.loads((store.directory/'status.json').read_text(encoding='utf-8'))
+                except (OSError, ValueError):
+                    current = {}
+                if (not transport_ready(current, cfg, desktop_compatibility())
+                        or not lock_held(store.directory / "daemon.lock") or current.get("phase") == "unknown"
+                        or not 0 <= time.time() - (current.get("observed_at") or 0) <= cfg["max_sample_age_seconds"]):
+                    raise ValueError(('Windows ' if IS_WINDOWS else '') + '客户端控制未连接')
             revision = payload.get("revision")
             if not isinstance(revision, int) or isinstance(revision, bool):
                 raise ValueError("操作缺少当前版本，请刷新后重试")
@@ -258,17 +273,17 @@ class Application:
                 try:
                     report = json.loads((store.directory / "status.json").read_text(encoding="utf-8"))
                 except (OSError, ValueError):
-                    if not (IS_WINDOWS and action in ('set_auto','set_plan') and payload.get('enabled') is False):
+                    if not (action in ('set_auto','set_plan') and payload.get('enabled') is False):
                         raise
                     report = {}  # A cached, same-account revocation never dispatches.
                 sample = report.get("quota") or (store.get("last_report", {}).get("quota") or {})
                 catalog = store.get("chat_catalog", {})
                 chat = next((c for c in catalog.get("items", []) if c["key"] == payload.get("key")), None)
-                revoking_local = (IS_WINDOWS and chat and chat.get('kind') == 'codex'
+                revoking_local = (chat and chat.get('kind') == 'codex'
                                   and chat.get('host_id') == 'local' and payload.get('enabled') is False
                                   and action in ('set_auto','set_plan') and bool(sample.get('scope'))
                                   and catalog.get('scope') == sample.get('scope'))
-                if (IS_WINDOWS and action in ('set_auto','set_plan') and payload.get('enabled') is False
+                if (action in ('set_auto','set_plan') and payload.get('enabled') is False
                         and (not sample.get('scope') or catalog.get('scope') != sample.get('scope'))):
                     raise ValueError('登录账号尚未核对，无法修改该聊天的许可或预约')
                 if not chat or (not chat.get("can_control") and not revoking_local) or catalog.get("scope") != sample.get("scope"):

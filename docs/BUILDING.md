@@ -94,3 +94,15 @@ Native self-tests and fixture-render options are exercised by [the release workf
 Run `node design/brand/build.cjs` after editing `design/brand/juicer-motion.js`. Commit its generated Swift/C# constants, SVGs, bundle and parity fixtures together. Native builds provide `--logo-self-test OUTPUT_DIRECTORY`; verify the resulting `motion.json` with `python3 scripts/verify_brand_motion.py OUTPUT_DIRECTORY/motion.json`. This offline path renders the production painter without starting a host or loading private data.
 
 修改路径后运行上述品牌构建，生成文件随源码一起提交。两端原生自检导出同一组固定种子，发行流程逐项核对；此检查不操作真实聊天。
+
+## Local client compatibility
+
+macOS packages include the pure-Python websockets 17.4 wheel and its license. The build verifies the SHA-256 digest before extracting the package. Set `TOKENMAX_WEBSOCKETS_WHEEL` to an offline copy if needed. Build on a local volume outside synced folders to avoid metadata changes during code signing.
+
+The optional launcher uses the desktop client's current local-daemon flag and a private Unix socket. This opt-in launch behavior can change across client releases. It does not enable remote access or install a system service. The ordinary launch path retains version-specific desktop control. Quota and recent history can be read without either transport. Windows retains its verified native transport.
+
+The optional Claude Code status-line receiver accepts the documented JSON on stdin. To integrate it with an existing status-line command on macOS, pipe a copy of the input through the following command and keep the original display command. TokenMax does not change Claude settings. Only the sample time, window percentages and reset times are saved. The receiver does not return a status-line display.
+
+```sh
+/Applications/TokenMax.app/Contents/Resources/python/bin/python3 -B -I /Applications/TokenMax.app/Contents/Resources/backend/claude_usage.py
+```

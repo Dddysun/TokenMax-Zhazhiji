@@ -1,5 +1,14 @@
 # Changelog / 版本记录
 
+## Unreleased / 未发布 · 0.4.5 兼容性更新
+
+- Codex 仅返回周额度时只显示周窗口。客户端控制连接不可用时仍可查看额度和会话进度。 / Weekly-only Codex accounts show one window. Quota and history remain available when desktop control is unavailable.
+- 支持新版分页历史，按账号筛选会话。“最近活跃”仅用于显示。 / Filter paginated history by account. Recent activity alone never authorizes a task action.
+- Claude 用量仅供查看。历史样本可能来自之前登录的账号。 / Claude usage is read-only. Historical samples may reflect a previous login.
+- macOS 可选用实验性共享模式，默认暂停自动控制。真实会话暂停与续接仍待验证。 / Experimental shared mode on macOS starts with automation paused. Live pause and resume still need verification.
+
+[使用指南 / User guide](docs/USER_GUIDE.md) · [源码构建 / Build from source](docs/BUILDING.md)
+
 ## 0.4.5 — Fresh quota after long collection / 长采集后的额度复核
 
 - Conditionally reread quota after slow collection before the normal wait expires it. / 长采集结束前按需重读额度，避免下一次等待令缓存过期。
